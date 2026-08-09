@@ -28,13 +28,15 @@ const videoPoster = document.querySelector(".video-poster");
 if (companyVideo && companyVideoFrame) {
   const startCompanyVideo = () => {
     if (companyVideoFrame.getAttribute("src")) return;
+    companyVideoFrame.addEventListener("load", () => {
+      companyVideo.classList.add("is-playing");
+      if (videoPoster) {
+        videoPoster.setAttribute("aria-hidden", "true");
+      }
+    }, { once: true });
     companyVideoFrame.src = companyVideoFrame.dataset.src;
-    companyVideo.classList.add("is-playing");
     if (typeof companyVideoFrame.play === "function") {
       companyVideoFrame.play().catch(() => {});
-    }
-    if (videoPoster) {
-      videoPoster.setAttribute("aria-hidden", "true");
     }
   };
 
