@@ -30,6 +30,9 @@ if (companyVideo && companyVideoFrame) {
     if (companyVideoFrame.getAttribute("src")) return;
     companyVideoFrame.src = companyVideoFrame.dataset.src;
     companyVideo.classList.add("is-playing");
+    if (typeof companyVideoFrame.play === "function") {
+      companyVideoFrame.play().catch(() => {});
+    }
     if (videoPoster) {
       videoPoster.setAttribute("aria-hidden", "true");
     }
