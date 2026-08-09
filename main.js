@@ -145,3 +145,21 @@ if (motionToggle) {
     motionToggle.textContent = paused ? "Resume animations" : "Pause animations";
   });
 }
+
+const introStage = document.querySelector(".intro-stage");
+if (introStage) {
+  let introFrame = 0;
+  const updateIntroStage = () => {
+    introFrame = 0;
+    const bounds = introStage.getBoundingClientRect();
+    const travel = Math.max(introStage.offsetHeight - window.innerHeight, 1);
+    const progress = Math.min(Math.max(-bounds.top / travel, 0), 1);
+    introStage.style.setProperty("--intro-progress", String(progress));
+    introStage.classList.toggle("is-exiting", progress > 0.12);
+  };
+  window.addEventListener("scroll", () => {
+    if (introFrame) return;
+    introFrame = window.requestAnimationFrame(updateIntroStage);
+  }, { passive: true });
+  updateIntroStage();
+}
