@@ -25,12 +25,28 @@ const companyVideo = document.querySelector(".company-video");
 const companyVideoFrame = document.querySelector(".company-video-frame");
 const videoPoster = document.querySelector(".video-poster");
 
-if (companyVideo && companyVideoFrame && videoPoster) {
-  videoPoster.addEventListener("click", () => {
+if (companyVideo && companyVideoFrame) {
+  const startCompanyVideo = () => {
+    if (companyVideoFrame.getAttribute("src")) return;
     companyVideoFrame.src = companyVideoFrame.dataset.src;
     companyVideo.classList.add("is-playing");
-    videoPoster.setAttribute("aria-hidden", "true");
-  });
+    if (videoPoster) {
+      videoPoster.setAttribute("aria-hidden", "true");
+    }
+  };
+
+  if ("IntersectionObserver" in window) {
+    const videoObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        startCompanyVideo();
+        observer.disconnect();
+      });
+    }, { threshold: 0.35 });
+    videoObserver.observe(companyVideo);
+  } else {
+    startCompanyVideo();
+  }
 }
 
 document.documentElement.classList.add("js-ready");
