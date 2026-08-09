@@ -158,3 +158,25 @@ body{background:var(--paper);background-image:linear-gradient(rgba(20,116,196,.0
     padding-bottom: 94px;
   }
 }
+.video-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+
+.video-fallback:hover {
+  color: var(--teal);
+}
+
+@media (max-width: 800px) {
+  .video-fallback {
+    margin-top: 12px;
+    font-size: 12px;
+  }
+}
