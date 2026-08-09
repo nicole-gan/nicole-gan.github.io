@@ -111,3 +111,50 @@ body{background:var(--paper);background-image:linear-gradient(rgba(20,116,196,.0
     align-items: center;
   }
 }
+.mobile-contact-bar {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .mobile-contact-bar {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid rgba(156, 233, 238, .32);
+    border-radius: 16px;
+    background: rgba(3, 26, 54, .92);
+    box-shadow: 0 14px 34px rgba(3, 26, 54, .24);
+    backdrop-filter: blur(16px);
+  }
+
+  .mobile-contact-bar a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 11px;
+    color: #f8fcfd;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .mobile-contact-bar a:first-child {
+    background: #56d7d2;
+    color: #092337;
+  }
+
+  .mobile-contact-bar a:last-child {
+    border: 1px solid rgba(248, 252, 253, .28);
+  }
+
+  .footer {
+    padding-bottom: 94px;
+  }
+}
