@@ -163,3 +163,24 @@ if (introStage) {
   }, { passive: true });
   updateIntroStage();
 }
+
+const experienceCard = document.querySelector(".experience-card");
+const experienceScenes = experienceCard ? [...experienceCard.querySelectorAll(".experience-scene")] : [];
+const experienceEnter = experienceCard?.querySelector(".experience-enter");
+if (experienceCard && experienceScenes.length > 1) {
+  let experienceIndex = 0;
+  const setExperienceScene = (index) => {
+    experienceIndex = (index + experienceScenes.length) % experienceScenes.length;
+    experienceScenes.forEach((scene, sceneIndex) => {
+      scene.classList.toggle("is-active", sceneIndex === experienceIndex);
+    });
+    experienceCard.classList.toggle("scene-two-active", experienceIndex === 1);
+    experienceCard.classList.toggle("scene-three-active", experienceIndex === 2);
+  };
+  experienceEnter?.addEventListener("click", () => setExperienceScene(experienceIndex + 1));
+  window.setInterval(() => {
+    if (!document.body.classList.contains("motion-paused")) {
+      setExperienceScene(experienceIndex + 1);
+    }
+  }, 5200);
+}
