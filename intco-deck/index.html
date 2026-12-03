@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<!--
+  INTCO Medical — Cinematic Interactive Deck v4
+  Techniques borrowed (with credits):
+  - CSS 3D camera navigation: inspired by impress.js (MIT, github.com/impress/impress.js)
+  - Easing functions & deterministic random: from Lemo-Opuscar core/lib.js (MIT, github.com/lemomo-ai/lemo-opuscar)
+  - Camera grammar principles ("4+ camera moves, transitions inside the medium"):
+    Lemo-Opuscar DIRECTOR.md (CC-BY-NC, principles applied, no text copied)
+  All rendering is code-driven; no generated images.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>INTCO Medical — Cinematic Deck</title>
+<style>
+:root{
+  --bg:#06080f; --ink:#e8eef7; --dim:#8fa0b8; --cyan:#3fd9ff; --gold:#ffc857;
+  --line:rgba(120,150,190,.22); --crimson:#ff3b5c;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:"Segoe UI",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;cursor:none}
+canvas{display:block}
+#sky{position:fixed;inset:0;z-index:0}
+#viewport{position:fixed;inset:0;z-index:1;perspective:1150px;overflow:hidden}
+#stage{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.scene{position:absolute;inset:0;transform-style:preserve-3d;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;visibility:hidden}
+.scene.live{visibility:visible}
+/* ---------- overlays ---------- */
+#whiteout{position:fixed;inset:0;background:#fff;z-index:5;transition:opacity 1.2s;pointer-events:none}
+#grain{position:fixed;inset:0;z-index:6;pointer-events:none;opacity:.07}
+#vignette{position:fixed;inset:0;z-index:6;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,10,.55) 100%)}
+#cursor{position:fixed;width:34px;height:34px;border:1.5px solid var(--cyan);border-radius:50%;
+  z-index:60;pointer-events:none;transform:translate(-50%,-50%);transition:width .2s,height .2s,border-color .2s;opacity:.9}
+#cursor.hot{width:52px;height:52px;border-color:var(--gold)}
+#hint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:20;color:var(--dim);
+  font-size:12px;letter-spacing:.25em;opacity:.75}
+#dots{position:fixed;right:22px;bottom:22px;z-index:20;display:flex;gap:10px}
+#dots i{width:9px;height:9px;border-radius:50%;background:rgba(140,170,210,.3);cursor:none;transition:.3s}
+#dots i.on{background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
+#notes{position:fixed;right:22px;bottom:52px;z-index:25;max-width:330px;background:rgba(10,16,28,.9);
+  border:1px solid var(--line);border-left:3px solid var(--gold);padding:14px 16px;font-size:13px;
+  line-height:1.6;color:var(--dim);display:none}
+#notes b{color:var(--gold)}
+#prog{position:fixed;top:0;left:0;height:2px;background:linear-gradient(90deg,var(--cyan),var(--gold));
+  z-index:21;transition:width 1.4s cubic-bezier(.7,0,.3,1)}
+/* ---------- kinetic type ---------- */
+.kin{overflow:hidden}
+.kin span{display:inline-block;transform:translateY(110%);opacity:0;
+  transition:transform .9s cubic-bezier(.2,.9,.25,1),opacity .9s}
+.on .kin span{transform:translateY(0);opacity:1}
+.kin span:nth-child(odd){transition-delay:.05s}
+.fadeUp{opacity:0;transform:translateY(28px);transition:opacity .9s,transform 1s cubic-bezier(.2,.9,.3,1)}
+.on .fadeUp{opacity:1;transform:translateY(0)}
+.on .d1{transition-delay:.15s}.on .d2{transition-delay:.3s}.on .d3{transition-delay:.45s}
+.on .d4{transition-delay:.6s}.on .d5{transition-delay:.75s}.on .d6{transition-delay:.9s}
+/* ---------- scene 0 : boring ---------- */
+#sc0{background:#fff;color:#111}
+#sc0 .paper{width:min(760px,80vw);background:#fff;color:#1a1a1a;position:relative}
+#sc0 h1{font-size:34px;font-weight:600;color:#222;letter-spacing:.02em}
+#sc0 p{margin-top:14px;color:#777;font-size:15px}
+#sc0 .tiny{margin-top:40px;color:#aaa;font-size:11px;letter-spacing:.2em}
+#sc0 .tile{position:absolute;inset:0;background:#fff;display:flex;flex-wrap:wrap;overflow:hidden;
+  transition:transform 1s cubic-bezier(.5,0,.8,.4),opacity 1s}
+#sc0 .tile b{width:25%;height:50%;background:#fff;box-shadow:inset -1px 0 0 #eee,inset 0 -1px 0 #eee;
+  transition:transform 1s cubic-bezier(.5,0,.8,.4),opacity 1s}
+#sc0 .tile b:nth-child(2n){transform-origin:left top}
+#sc0.torn .tile{opacity:0}
+#sc0 .paper{transition:transform 1.2s cubic-bezier(.6,-.2,.8,.5),opacity 1.2s}
+#sc0.torn .paper{opacity:0}
+/* ---------- scene chrome shared ---------- */
+.eyebrow{font-size:12px;letter-spacing:.5em;color:var(--cyan);text-transform:uppercase;margin-bottom:18px;
+  text-shadow:0 2px 14px rgba(0,0,0,.7)}
+.htitle{font-size:clamp(30px,4.6vw,58px);font-weight:200;letter-spacing:.04em;line-height:1.12;
+  text-shadow:0 2px 22px rgba(0,0,0,.65)}
+.htitle b{font-weight:600;color:#fff}
+.gold{color:var(--gold)}
+.cy{color:var(--cyan)}
+.sub{color:var(--dim);font-size:clamp(13px,1.15vw,16px);line-height:1.7;margin-top:16px;max-width:640px}
+/* ---------- scene 1 : title particles ---------- */
+#sc1 canvas{position:absolute;inset:0;width:100%;height:100%}
+#sc1 .twrap{position:relative;z-index:2;text-align:center;margin-top:16vh}
+/* ---------- scene 2 : numbers ---------- */
+#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:34px 60px;margin-top:40px;width:min(900px,86vw)}
+.stat .n{font-size:clamp(34px,4.4vw,64px);font-weight:200;color:#fff;font-variant-numeric:tabular-nums}
+.stat .n small{font-size:.45em;color:var(--cyan);font-weight:400}
+.stat .l{font-size:12px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase;margin-top:6px}
+.stat{border-top:1px solid var(--line);padding-top:16px;position:relative}
+#badges{display:flex;gap:14px;margin-top:44px;flex-wrap:wrap;justify-content:center}
+.badge{border:1px solid rgba(255,200,87,.4);color:var(--gold);padding:8px 18px;font-size:12px;
+  letter-spacing:.15em;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+/* ---------- scene 3 : timeline ---------- */
+#tlwrap{width:min(1100px,90vw)}
+#tline{position:relative;height:2px;background:var(--line);margin:90px 0 26px}
+#tline .fill{position:absolute;left:0;top:0;height:2px;width:0;background:linear-gradient(90deg,var(--cyan),var(--gold));transition:width 2s cubic-bezier(.6,0,.3,1)}
+.node{position:absolute;top:-7px;width:16px;height:16px;border-radius:50%;background:#0a0f1a;
+  border:2px solid var(--dim);cursor:none;transition:.3s;transform:translateX(-50%)}
+.node:hover,.node.sel{border-color:var(--gold);box-shadow:0 0 16px rgba(255,200,87,.5);transform:translateX(-50%) scale(1.25)}
+.node i{position:absolute;top:-34px;left:50%;transform:translateX(-50%);font-style:normal;
+  font-size:14px;color:var(--dim);letter-spacing:.05em;white-space:nowrap}
+.node.sel i{color:var(--gold)}
+#tcard{min-height:96px;border-left:2px solid var(--cyan);padding:10px 22px;color:var(--dim);
+  font-size:15px;line-height:1.7;opacity:0;transform:translateY(14px);transition:.5s}
+#tcard.show{opacity:1;transform:none}
+#tcard b{color:#fff;font-size:17px}
+/* ---------- scene 4 : why ---------- */
+#whywrap{display:flex;gap:60px;align-items:center;width:min(1060px,88vw)}
+#whys{flex:1.25}
+.wrow{display:flex;gap:20px;padding:22px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.wrow .k{font-size:13px;color:var(--gold);letter-spacing:.2em;min-width:46px}
+.wrow h3{font-size:clamp(16px,1.6vw,21px);font-weight:500;color:#fff}
+.wrow p{font-size:13px;color:var(--dim);margin-top:5px;line-height:1.6}
+#gaugeBox{flex:1;text-align:center}
+#gauge{filter:drop-shadow(0 0 24px rgba(63,217,255,.25))}
+#gauge .gv{font-size:52px;font-weight:200;fill:#fff}
+#gauge .gl{font-size:12px;fill:var(--dim);letter-spacing:3px}
+/* ---------- scene 5 : globe ---------- */
+#sc5 .htitle{margin-bottom:8px}
+#globeC{width:min(62vh,560px);height:min(62vh,560px);cursor:none;touch-action:none}
+#glwrap{display:flex;gap:40px;align-items:center}
+#glmeta{max-width:300px}
+#glmeta .r{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);
+  padding:11px 2px;font-size:14px}
+#glmeta .r span:first-child{color:var(--dim)}
+#glmeta .r span:last-child{color:#fff}
+/* ---------- mobile ---------- */
+@media (max-width:760px){
+  #stats{grid-template-columns:repeat(2,1fr);gap:20px 30px}
+  #whywrap,#prwrap,#glwrap{flex-direction:column;gap:26px;width:92vw}
+  #gaugeBox svg{width:200px;height:200px}
+  .eyebrow{letter-spacing:.3em;font-size:10px}
+  #glmeta{max-width:none}
+  #capC{height:34vh}
+  #contact{flex-direction:column;gap:8px}
+  #hint{font-size:10px;letter-spacing:.15em}
+  #dots{right:12px;bottom:12px;gap:7px}
+  #dots i{width:12px;height:12px}
+  #notes{max-width:88vw;font-size:12px}
+}
+/* ---------- scene 6 : products ---------- */
+#prwrap{display:flex;gap:50px;width:min(1080px,90vw);align-items:stretch}
+#prlist{flex:1.1;display:flex;flex-direction:column;gap:8px}
+.chip{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;
+  border:1px solid transparent;border-bottom:1px solid var(--line);cursor:none;transition:.25s;color:var(--dim)}
+.chip .nm{font-size:16px;color:var(--ink);font-weight:500}
+.chip .tg{font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.chip:hover{border-color:var(--cyan);background:rgba(63,217,255,.06)}
+.chip.sel{border-color:var(--gold);background:rgba(255,200,87,.07)}
+.chip.sel .nm{color:var(--gold)}
+#prpanel{flex:1;border:1px solid var(--line);background:rgba(10,16,28,.72);padding:30px 28px;
+  position:relative;overflow:hidden}
+#prpanel:before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:linear-gradient(var(--cyan),transparent)}
+#prName{font-size:clamp(20px,2vw,28px);font-weight:600;color:#fff}
+#prTag{font-size:11px;letter-spacing:.3em;color:var(--cyan);text-transform:uppercase;margin:8px 0 16px}
+#prDesc{color:var(--dim);font-size:14px;line-height:1.75;min-height:70px}
+#prFacts{margin-top:18px}
+#prFacts div{padding:9px 0;border-top:1px solid var(--line);font-size:13px;color:var(--dim);display:flex;justify-content:space-between}
+#prFacts b{color:var(--gold);font-weight:500}
+/* ---------- scene 7 : capacity ---------- */
+#capwrap{width:min(1000px,88vw);perspective:900px}
+#chartCard{transform:rotateX(20deg) translateZ(0);transition:transform 1.6s cubic-bezier(.2,.9,.3,1);transform-style:preserve-3d}
+.on #chartCard{transform:rotateX(0deg) translateZ(70px)}
+#capC{width:100%;height:min(46vh,420px);filter:drop-shadow(0 18px 40px rgba(0,0,0,.5))}
+/* ---------- scene 8 : closing ---------- */
+#sc8 canvas{position:absolute;inset:0;width:100%;height:100%}
+#sc8 .cwrap{position:relative;z-index:2;text-align:center}
+#contact{margin-top:34px;display:flex;gap:44px;justify-content:center;color:var(--dim);font-size:14px;letter-spacing:.06em}
+#contact b{color:var(--ink);font-weight:500}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div id="viewport"><div id="stage">
+
+  <section class="scene" id="sc0" data-x="0" data-y="0" data-z="0" data-ry="0" data-rx="0">
+    <div class="paper">
+      <h1>INTCO Medical — Company Overview</h1>
+      <p>Prepared for our partners · November 2025</p>
+      <p style="margin-top:8px">A introduction of our manufacturing capabilities, product portfolio and global footprint.</p>
+      <div class="tiny">PRESS → TO CONTINUE</div>
+    </div>
+    <div class="tile"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+  </section>
+
+  <section class="scene" id="sc1" data-x="0" data-y="0" data-z="-3900" data-ry="0" data-rx="0">
+    <canvas id="pcTitle"></canvas>
+    <div class="twrap">
+      <div class="eyebrow kin" data-t="EST. 1993 · ZIBO, CHINA"></div>
+      <h1 class="htitle kin" data-t="This slide had one job: to be forgotten."></h1>
+      <p class="sub fadeUp d2" style="margin:18px auto 0;text-align:center">What follows is not a deck. It is a flight through everything behind that white page.</p>
+    </div>
+  </section>
+
+  <section class="scene" id="sc2" data-x="2650" data-y="0" data-z="-3900" data-ry="-7" data-rx="0">
+    <div class="eyebrow kin" data-t="THE COMPANY IN NUMBERS"></div>
+    <h2 class="htitle kin" data-t="Scale, measured."></h2>
+    <div id="stats">
+      <div class="stat fadeUp d1"><div class="n"><span data-count="87">0</span><small>bn pcs / yr</small></div><div class="l">Annual glove capacity</div></div>
+      <div class="stat fadeUp d2"><div class="n"><span data-count="400">0</span><small>+</small></div><div class="l">Production lines</div></div>
+      <div class="stat fadeUp d3"><div class="n"><span data-count="99.9" data-dec="1">0</span><small>%</small></div><div class="l">Pass rate</div></div>
+      <div class="stat fadeUp d4"><div class="n"><span data-count="150">0</span><small>+</small></div><div class="l">Countries served</div></div>
+      <div class="stat fadeUp d5"><div class="n"><span data-count="15000">0</span><small>+</small></div><div class="l">Global customers</div></div>
+      <div class="stat fadeUp d6"><div class="n"><span data-count="273">0</span></div><div class="l">Patents &amp; IP</div></div>
+    </div>
+    <div id="badges">
+      <div class="badge fadeUp d4">#1 GLOVE MAKER IN CHINA</div>
+      <div class="badge fadeUp d5">#2 SYNTHETIC GLOVE MAKER WORLDWIDE</div>
+      <div class="badge fadeUp d6">FORBES GLOBAL 2000</div>
+      <div class="badge fadeUp d6">SZSE 300677</div>
+    </div>
+  </section>
+
+  <section class="scene" id="sc3" data-x="2650" data-y="2050" data-z="-7800" data-ry="-9" data-rx="0">
+    <div id="tlwrap">
+      <div class="eyebrow kin" data-t="THREE DECADES OF BUILDING"></div>
+      <h2 class="htitle kin" data-t="1993 → today."></h2>
+      <div id="tline"><div class="fill"></div></div>
+      <div id="tcard"></div>
+    </div>
+  </section>
+
+  <section class="scene" id="sc4" data-x="0" data-y="2050" data-z="-7800" data-ry="7" data-rx="0">
+    <div id="whywrap">
+      <div id="whys">
+        <div class="eyebrow kin" data-t="WHY PARTNERS STAY"></div>
+        <h2 class="htitle kin" data-t="Four reasons."></h2>
+        <div class="wrow fadeUp d1"><div class="k">01</div><div><h3>Full vertical integration</h3><p>From raw PVC &amp; nitrile compounding to finished product — cost and quality controlled in-house.</p></div></div>
+        <div class="wrow fadeUp d2"><div class="k">02</div><div><h3>Multi-base manufacturing</h3><p>China (Zibo · Qingzhou · Anqing · Huaibei · Jiangxi · Zhenjiang) plus Vietnam — supply-chain resilience by design.</p></div></div>
+        <div class="wrow fadeUp d3"><div class="k">03</div><div><h3>Certified for your market</h3><p>CE / FDA / ISO 13485 / EN 455 / EN 374 across sites, matched to destination regulations.</p></div></div>
+        <div class="wrow fadeUp d4"><div class="k">04</div><div><h3>Healthcare + consumer reach</h3><p>Medical devices and protective consumables under one roof — 15,000+ customers can't all be wrong.</p></div></div>
+      </div>
+      <div id="gaugeBox" class="fadeUp d3">
+        <svg id="gauge" width="260" height="260" viewBox="0 0 260 260">
+          <circle cx="130" cy="130" r="108" fill="none" stroke="rgba(120,150,190,.15)" stroke-width="10"/>
+          <circle id="gArc" cx="130" cy="130" r="108" fill="none" stroke="url(#gGrad)" stroke-width="10"
+            stroke-linecap="round" stroke-dasharray="678" stroke-dashoffset="678"
+            transform="rotate(135 130 130)"/>
+          <defs><linearGradient id="gGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#3fd9ff"/><stop offset="1" stop-color="#ffc857"/>
+          </linearGradient></defs>
+          <text class="gv" x="130" y="126" text-anchor="middle"><tspan id="gNum">0</tspan>%</text>
+          <text class="gl" x="130" y="156" text-anchor="middle">QUALITY PASS RATE</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene" id="sc5" data-x="-2650" data-y="0" data-z="-11700" data-ry="0" data-rx="0">
+    <div id="glwrap">
+      <div><div class="eyebrow kin" data-t="A GLOBAL FOOTPRINT"></div>
+        <h2 class="htitle kin" data-t="Drag the world."></h2>
+        <div id="glmeta" class="fadeUp d3" style="margin-top:30px">
+          <div class="r"><span>Manufacturing bases</span><span>10+</span></div>
+          <div class="r"><span>Overseas plants</span><span>Vietnam · Malaysia</span></div>
+          <div class="r"><span>Global offices</span><span>DE · CA · JP · US</span></div>
+          <div class="r"><span>Countries served</span><span>150+</span></div>
+        </div>
+      </div>
+      <canvas id="globeC" class="fadeUp d2"></canvas>
+    </div>
+  </section>
+
+  <section class="scene" id="sc6" data-x="-2650" data-y="-2050" data-z="-15600" data-ry="9" data-rx="0">
+    <div style="width:min(1080px,90vw)">
+      <div class="eyebrow kin" data-t="THE PORTFOLIO"></div>
+      <h2 class="htitle kin" data-t="Pick a star."></h2>
+    </div>
+    <div id="prwrap" style="margin-top:26px">
+      <div id="prlist"></div>
+      <div id="prpanel" class="fadeUp d2">
+        <div id="prName">—</div>
+        <div id="prTag">—</div>
+        <div id="prDesc">—</div>
+        <div id="prFacts"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene" id="sc7" data-x="0" data-y="-2050" data-z="-15600" data-ry="-7" data-rx="0">
+    <div id="capwrap">
+      <div class="eyebrow kin" data-t="BEYOND GLOVES"></div>
+      <h2 class="htitle kin" data-t="Four more engines."></h2>
+      <div id="chartCard"><canvas id="capC"></canvas></div>
+      <p class="sub fadeUp d3" style="margin-top:18px">Annual output across the wider healthcare &amp; care-giving portfolio — each line a category where INTCO ranks among the world's largest producers.</p>
+    </div>
+  </section>
+
+  <section class="scene" id="sc8" data-x="0" data-y="0" data-z="-19500" data-ry="0" data-rx="0">
+    <canvas id="pcEnd"></canvas>
+    <div class="cwrap">
+      <div class="eyebrow kin" data-t="INTCO MEDICAL · caring for your health"></div>
+      <h1 class="htitle kin" data-t="Let's protect what matters."></h1>
+      <div id="contact" class="fadeUp d3">
+        <div><b>Nicole Gan</b> · Account Manager</div>
+        <div>nicolegan@intco.com</div>
+        <div>INTCO Medical · SZSE 300677</div>
+      </div>
+    </div>
+  </section>
+
+</div></div>
+
+<div id="whiteout"></div>
+<canvas id="grain"></canvas>
+<div id="vignette"></div>
+<div id="cursor"></div>
+<div id="prog"></div>
+<div id="dots"></div>
+<div id="notes"></div>
+<div id="hint">← → NAVIGATE · DRAG 3D · F FULLSCREEN · N NOTES</div>
+
+<script>
+/* ================= borrowed easing lib (Lemo-Opuscar core/lib.js, MIT) ================= */
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const eio=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
+const eo=t=>1-Math.pow(1-clamp(t),3);
+const back=(t,s=1.8)=>{t=clamp(t)-1;return 1+t*t*((s+1)*t+s)};
+const spring=(t,k=7,z=.35)=>{t=Math.max(0,t);return 1-Math.exp(-z*k*t)*Math.cos(k*Math.sqrt(1-z*z)*t*1.6)};
+function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const TAU=Math.PI*2;
+
+/* ================= deck core (CSS-3D camera, impress.js technique) ================= */
+const scenes=[...document.querySelectorAll('.scene')].map(el=>({
+  el,x:+el.dataset.x,y:+el.dataset.y,z:+el.dataset.z,ry:+el.dataset.ry,rx:+el.dataset.rx,
+  canvas:null,inited:false,anim:null
+}));
+scenes.forEach(s=>{
+  s.el.style.transform=`translate3d(${s.x}px,${s.y}px,${s.z}px) rotateY(${s.ry}deg) rotateX(${s.rx}deg)`;
+  s.el.querySelectorAll('.kin').forEach(k=>{
+    k.innerHTML=[...k.dataset.t].map((c,i)=>
+      `<span style="transition-delay:${i*38+80}ms">${c===' '?'&nbsp;':c}</span>`).join('');
+  });
+});
+const stage=document.getElementById('stage');
+const cam={x:scenes[0].x,y:scenes[0].y,z:scenes[0].z,ry:scenes[0].ry,rx:scenes[0].rx};
+let cur=0, flying=false, ft=0, fdur=1500, from={...cam}, to={...cam};
+const mx={x:0,y:0};
+
+function applyCam(){
+  const px=mx.x*14, py=mx.y*10;
+  stage.style.transform=
+    `rotateX(${-cam.rx+py}deg) rotateY(${-cam.ry+px}deg) translate3d(${-cam.x}px,${-cam.y}px,${-cam.z}px)`;
+}
+function goTo(i,cb){
+  if(flying||i===cur||i<0||i>=scenes.length)return;
+  const prev=scenes[cur];
+  if(cur===0&&!torn){torn=true;tearSlide();}
+  from={...cam}; to={...scenes[i]}; ft=0; flying=true;
+  scenes.forEach((s,j)=>{s.el.classList.toggle('near',Math.abs(j-i)<=1||Math.abs(j-cur)<=1)});
+  scenes[i].el.classList.add('live');
+  document.querySelectorAll('#dots i').forEach((d,j)=>d.classList.toggle('on',j===i));
+  document.getElementById('prog').style.width=((i+1)/scenes.length*100)+'%';
+  setTimeout(()=>enterScene(i),fdur*.55);
+  setTimeout(()=>{ scenes[cur].el.classList.remove('live'); scenes[cur].el.classList.remove('on');
+    if(scenes[cur].stop)scenes[cur].stop();
+    cur=i; flying=false; applyCam(); if(cb)cb(); },fdur);
+}
+let torn=false;
+function tearSlide(){
+  const sc0=scenes[0];
+  sc0.el.classList.add('torn');
+  sc0.el.querySelectorAll('.tile b').forEach((b,i)=>{
+    const r=mulberry(i*77+3);
+    const dx=(r()-.5)*2600, dy=(r()-.5)*1800, dz=-(400+r()*1600), rr=(r()-.5)*220;
+    setTimeout(()=>{b.style.transform=`translate3d(${dx}px,${dy}px,${dz}px) rotateX(${rr}deg) rotateY(${rr*1.4}deg)`;
+      b.style.opacity=0;},i*45);
+  });
+  document.getElementById('whiteout').style.opacity=0;
+}
+function enterScene(i){
+  const s=scenes[i];
+  s.el.classList.add('on');
+  if(!s.inited){s.inited=true;if(BOOT[i])BOOT[i](s);}
+  if(s.start)s.start();
+}
+scenes[0].el.classList.add('live');
+applyCam();
+
+/* navigation */
+const dots=document.getElementById('dots');
+scenes.forEach((_,i)=>{const d=document.createElement('i');d.onclick=()=>goTo(i);dots.appendChild(d)});
+dots.children[0].classList.add('on');
+addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' ')goTo(cur+1);
+  else if(e.key==='ArrowLeft'||e.key==='PageUp')goTo(cur-1);
+  else if(e.key==='Home')goTo(0); else if(e.key==='End')goTo(scenes.length-1);
+  else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}
+  else if(e.key==='n'||e.key==='N'){const n=document.getElementById('notes');
+    n.style.display=n.style.display==='block'?'none':'block';n.innerHTML=NOTES[cur];}
+});
+let wheelLock=0;
+addEventListener('wheel',e=>{const now=Date.now();
+  if(now-wheelLock<1300)return; if(Math.abs(e.deltaY)<18)return;
+  wheelLock=now; goTo(cur+(e.deltaY>0?1:-1));},{passive:true});
+/* touch: swipe + tap-side navigation */
+let tx=0,ty=0,tt0=0;
+addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;tt0=Date.now();},{passive:true});
+addEventListener('touchend',e=>{
+  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.3){goTo(cur+(dx<0?1:-1));return}
+  if(Date.now()-tt0<350&&Math.abs(dx)<14&&Math.abs(dy)<14){
+    const t=e.target;
+    if(t.closest&&t.closest('canvas,.chip,.node,#dots i,#notes'))return;
+    goTo(cur+(e.changedTouches[0].clientX>innerWidth/2?1:-1));
+  }
+},{passive:true});
+if('ontouchstart' in window){
+  document.getElementById('hint').textContent='SWIPE / TAP SIDE = NAVIGATE · DRAG GLOBE';
+  document.body.style.cursor='auto';
+  document.getElementById('cursor').style.display='none';
+}
+addEventListener('mousemove',e=>{mx.x=e.clientX/innerWidth-.5;mx.y=e.clientY/innerHeight-.5;
+  const c=document.getElementById('cursor');c.style.left=e.clientX+'px';c.style.top=e.clientY+'px';
+  c.classList.toggle('hot',!!e.target.closest('.chip,.node,canvas,#dots i'));});
+
+const NOTES=[
+ '<b>1/9</b> 开场。念平一点，让这页无聊——观众此刻的轻视，是后面每一秒的燃料。',
+ '<b>2/9</b> 穿过被撕碎的白页，进入正题。粒子聚成 INTCO，停两拍再翻。',
+ '<b>3/9</b> 数字全部来自官方 2025.11 PPT。87bn 是年产能只数，别念成 87。',
+ '<b>4/9</b> 时间轴可点击。1993 创立、2009 淄博、2017 上市、2019 越南、2020 安庆+CHP、2022 智科园。',
+ '<b>5/9</b> 良率仪表盘 99.9% 生长动画，配合"四大理由"逐条讲。',
+ '<b>6/9</b> 3D 地球，可以拖拽转。总部淄博金点，海外基地越南/马来西亚，办公室德加日。',
+ '<b>7/9</b> 产品星图：点左侧列表换右侧详情。可降解丁腈 45 天降解 6.16% 是记忆点。',
+ '<b>8/9</b> 柱状图长完会"跳出来"（translateZ）。四大品类都是全球头部产能。',
+ '<b>9/9</b> 收尾 PROTECTS + 联系方式。停在这里等提问。'
+];
+
+/* ================= background sky (always-on) ================= */
+const sky=document.getElementById('sky'),skx=sky.getContext('2d');
+let stars=[],neb=[];
+function initSky(){
+  sky.width=innerWidth;sky.height=innerHeight;
+  const r=mulberry(42);stars=[];
+  for(let i=0;i<260;i++)stars.push({x:r()*sky.width,y:r()*sky.height,z:r(),tw:r()*TAU});
+  neb=[{x:.2,y:.3,r:.5,c:'rgba(30,80,140,'},{x:.8,y:.7,r:.6,c:'rgba(90,40,110,'},{x:.55,y:.15,r:.4,c:'rgba(20,90,110,'}];
+}
+function drawSky(t){
+  skx.fillStyle='#06080f';skx.fillRect(0,0,sky.width,sky.height);
+  neb.forEach((n,i)=>{const g=skx.createRadialGradient(n.x*sky.width,n.y*sky.height,0,n.x*sky.width,n.y*sky.height,n.r*sky.width);
+    g.addColorStop(0,n.c+(0.05+0.03*Math.sin(t*.0004+i))+')');g.addColorStop(1,'rgba(0,0,0,0)');
+    skx.fillStyle=g;skx.fillRect(0,0,sky.width,sky.height);});
+  const drift=(t*.008)%sky.width;
+  stars.forEach(s=>{
+    const a=.25+.55*s.z*(0.6+0.4*Math.sin(t*.001+s.tw));
+    skx.fillStyle=`rgba(200,220,255,${a})`;
+    const sx=(s.x+drift*s.z*.3)%sky.width;
+    skx.fillRect(sx,s.y,s.z>.85?2:1,s.z>.85?2:1);
+  });
+}
+initSky();addEventListener('resize',()=>{initSky();scenes.forEach(s=>{if(s.inited&&s.resize)s.resize()})});
+
+/* film grain */
+const grain=document.getElementById('grain'),gx=grain.getContext('2d');
+grain.width=160;grain.height=90;
+let gf=0;
+function drawGrain(t){
+  if(++gf%2)return;
+  const r=mulberry(gf*13+7);
+  const img=gx.createImageData(160,90);
+  for(let i=0;i<img.data.length;i+=4){const v=r()*255;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=40}
+  gx.putImageData(img,0,0);
+}
+
+/* ================= helpers ================= */
+function countUp(el,to,dec,dur=1600){
+  const st=performance.now();
+  (function step(n){const p=eio((n-st)/dur);const v=to*p;
+    el.textContent=dec?v.toFixed(dec):Math.round(v).toLocaleString('en-US');
+    if(p<1)requestAnimationFrame(step);else el.textContent=dec?to.toFixed(dec):to.toLocaleString('en-US');
+  })(st);
+}
+function makeTextParticles(canvas,text,opts={}){
+  const ctx=canvas.getContext('2d');
+  const off=document.createElement('canvas');const octx=off.getContext('2d');
+  const pts=[];let W=0,H=0;
+  function build(){
+    W=canvas.width;H=canvas.height;off.width=W;off.height=H;
+    octx.clearRect(0,0,W,H);
+    octx.fillStyle='#fff';
+    octx.font=`900 ${Math.min(W/(text.length*1.05),H*.5)}px Arial`;
+    octx.textAlign='center';octx.textBaseline='middle';
+    octx.fillText(text,W/2,H*.42);
+    const d=octx.getImageData(0,0,W,H).data;pts.length=0;
+    const step=opts.step||6;
+    for(let y=0;y<H;y+=step)for(let x=0;x<W;x+=step)
+      if(d[(y*W+x)*4+3]>128)pts.push({tx:x,ty:y});
+    const r=mulberry(opts.seed||9);
+    pts.forEach(p=>{p.x=r()*W;p.y=r()*H;p.z=(r()-.5)*300;p.sp=.4+r()*.4;p.ph=r()*TAU});
+  }
+  build();
+  return {ctx,pts,W,H,build};
+}
+function runParticles(P,t,progress,color,glow){
+  const c=P.ctx;c.clearRect(0,0,P.W,P.H);
+  const r=mulberry(5);
+  P.pts.forEach(p=>{
+    const d=P.pts.length;
+    const e=eio(clamp(progress*1.15-p.sp*.15));
+    const x=lerp(p.x,p.tx,e),y=lerp(p.y,p.ty,e);
+    const wob=(1-e)*Math.sin(t*.002+p.ph)*30;
+    const size=e>0.9?1.7:1.3;
+    c.fillStyle=color;c.globalAlpha=.3+.6*e;
+    c.beginPath();c.arc(x+wob,y+wob*.6,size,0,TAU);c.fill();
+  });
+  c.globalAlpha=1;
+}
+
+/* ================= BOOT: per-scene setup ================= */
+const BOOT={};
+const started={}; // activation timestamps
+function since(i){return started[i]?performance.now()-started[i]:0}
+
+/* --- scene 1: title particles --- */
+BOOT[1]=s=>{
+  const cv=document.getElementById('pcTitle');
+  cv.width=cv.offsetWidth;cv.height=cv.offsetHeight;
+  s.P=makeTextParticles(cv,'INTCO',{seed:11,step:7});
+  s.start=()=>{started[1]=performance.now()};
+  s.anim=t=>{const pr=clamp((since(1)-600)/2600);runParticles(s.P,t,pr,'rgba(63,217,255,.9)',18)};
+};
+/* --- scene 2: numbers --- */
+BOOT[2]=s=>{
+  s.start=()=>{if(started[2])return;started[2]=performance.now();
+    s.el.querySelectorAll('[data-count]').forEach(el=>{
+      countUp(el,+el.dataset.count,+(el.dataset.dec||0),1900);});
+    const g=document.getElementById('gArc');/*unused here*/};
+};
+/* --- scene 3: timeline --- */
+const TL=[
+ {y:'1993',t:'Founded in Zibo',d:'INTCO begins as a medical consumables manufacturer in Zibo, Shandong — one production line, one ambition.'},
+ {y:'2009',t:'Zibo base expansion',d:'The Zibo industrial park comes online, anchoring the group\'s glove manufacturing backbone.'},
+ {y:'2017',t:'Listed on SZSE (300677)',d:'IPO on the Shenzhen Stock Exchange — capital opens the door to multi-base expansion.'},
+ {y:'2019',t:'First overseas plant',d:'Vietnam facility starts production, adding tariff-resilient capacity for global customers.'},
+ {y:'2020',t:'Anqing base · CHP',d:'The Anqing mega-site and combined heat & power go live — vertical integration deepens.'},
+ {y:'2022',t:'Smart Technology Park',d:'R&D and intelligent manufacturing campus opens in Zibo.'},
+ {y:'2025',t:'Today',d:'10+ manufacturing bases, 150+ countries, and the world\'s #2 non-latex glove producer.'}];
+BOOT[3]=s=>{
+  const line=document.getElementById('tline'),card=document.getElementById('tcard');
+  let sel=0,timer=null;
+  TL.forEach((m,i)=>{
+    const n=document.createElement('div');n.className='node';n.style.left=(i/(TL.length-1)*96+2)+'%';
+    n.innerHTML=`<i>${m.y}</i>`;line.appendChild(n);
+    n.onclick=()=>pick(i);
+  });
+  function pick(i){sel=i;
+    [...line.querySelectorAll('.node')].forEach((n,j)=>n.classList.toggle('sel',j===i));
+    card.classList.remove('show');
+    setTimeout(()=>{card.innerHTML=`<b>${TL[i].y} — ${TL[i].t}</b><br>${TL[i].d}`;card.classList.add('show')},180);
+  }
+  s.start=()=>{started[3]=started[3]||performance.now();
+    line.querySelector('.fill').style.width='100%';
+    pick(0);
+    clearInterval(timer);
+    timer=setInterval(()=>pick((sel+1)%TL.length),3800);
+    s.stop=()=>clearInterval(timer);
+  };
+};
+/* --- scene 4: gauge --- */
+BOOT[4]=s=>{
+  s.start=()=>{if(started[4])return;started[4]=performance.now();
+    const arc=document.getElementById('gArc'),num=document.getElementById('gNum');
+    const full=678*.999,st=performance.now();
+    (function step(n){const p=eio((n-st)/2200);
+      arc.style.strokeDashoffset=678-full*p;
+      num.textContent=(99.9*p).toFixed(1);
+      if(p<1)requestAnimationFrame(step);})(st);
+  };
+};
+/* --- scene 5: globe --- */
+BOOT[5]=s=>{
+  const cv=document.getElementById('globeC'),ctx=cv.getContext('2d');
+  let W,H,R;const dpr=devicePixelRatio||1;
+  function resize(){W=cv.offsetWidth;H=cv.offsetHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);R=Math.min(W,H)*.4;}
+  resize();s.resize=resize;
+  const r=mulberry(77);const N=620,pts=[];
+  for(let i=0;i<N;i++){const y=1-(i/(N-1))*2,rad=Math.sqrt(1-y*y),th=r()*TAU;
+    pts.push({x:Math.cos(th)*rad,y,z:Math.sin(th)*rad});}
+  const CITIES=[
+    {n:'Zibo HQ',la:36.8,lo:118.0,hq:1},{n:'Qingzhou',la:36.7,lo:118.5},
+    {n:'Anqing',la:30.5,lo:117.1},{n:'Huaibei',la:33.9,lo:116.8},
+    {n:'Vietnam',la:10.8,lo:106.7},{n:'Malaysia',la:3.1,lo:101.7},
+    {n:'Germany',la:51.4,lo:7.0},{n:'Canada',la:43.7,lo:-79.4},
+    {n:'Japan',la:35.7,lo:139.7},{n:'USA',la:37.5,lo:-97}];
+  const P=lat=>(90-lat)*Math.PI/180,L=lon=>(lon+180)*Math.PI/180;
+  function proj(p,ry,rx){
+    let x=p.x*Math.cos(ry)+p.z*Math.sin(ry);
+    let z=-p.x*Math.sin(ry)+p.z*Math.cos(ry);
+    let y=p.y*Math.cos(rx)-z*Math.sin(rx);z=p.y*Math.sin(rx)+z*Math.cos(rx);
+    const k=2.6/(2.6+z);return{x:W/2+x*R*k,y:H/2-y*R*k,z,k};
+  }
+  const cities=CITIES.map(c=>{const a=P(c.la),b=P(c.lo);
+    return{...c,p:{x:Math.sin(a)*Math.cos(b),y:Math.cos(a),z:Math.sin(a)*Math.sin(b)}};});
+  const HQ=cities[0];
+  const arcs=cities.slice(1).map(c=>{
+    const A=HQ.p,B=c.p,mid={x:(A.x+B.x)/2,y:(A.y+B.y)/2,z:(A.z+B.z)/2};
+    const ml=Math.hypot(mid.x,mid.y,mid.z),lift=1.25;
+    const M={x:mid.x/ml*lift,y:mid.y/ml*lift,z:mid.z/ml*lift};
+    const smp=[];for(let i=0;i<=36;i++){const t=i/36;
+      const it=1-t;
+      smp.push({x:it*it*A.x+2*it*t*M.x+t*t*B.x,y:it*it*A.y+2*it*t*M.y+t*t*B.y,z:it*it*A.z+2*it*t*M.z+t*t*B.z});}
+    return{smp,c};
+  });
+  let ry=4.7,rxT=.42,rx=.42,drag=null,vel=.0035;
+  cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};vel=0;cv.setPointerCapture(e.pointerId)});
+  cv.addEventListener('pointermove',e=>{if(!drag)return;
+    ry+=(e.clientX-drag.x)*.008;rxT=clamp(rxT+(e.clientY-drag.y)*.006,-.9,.9);
+    drag={x:e.clientX,y:e.clientY};});
+  addEventListener('pointerup',()=>{drag=null;vel=.0035});
+  s.start=()=>{started[5]=started[5]||performance.now()};
+  s.anim=t=>{
+    if(!drag)ry+=vel;
+    rx+=(rxT-rx)*.08;
+    ctx.clearRect(0,0,W,H);
+    const base=proj({x:0,y:0,z:1},ry,rx);
+    ctx.beginPath();ctx.arc(W/2,H/2,R*base.k,0,TAU);
+    ctx.strokeStyle='rgba(63,217,255,.14)';ctx.lineWidth=1;ctx.stroke();
+    const grad=ctx.createRadialGradient(W/2,H/2,R*.2,W/2,H/2,R*1.05);
+    grad.addColorStop(0,'rgba(20,50,90,.25)');grad.addColorStop(1,'rgba(6,10,20,0)');
+    ctx.fillStyle=grad;ctx.fill();
+    pts.forEach(p=>{const q=proj(p,ry,rx);
+      if(q.z>-.15){ctx.fillStyle=`rgba(120,180,240,${.14+.4*(q.z+.15)/1.15})`;
+        ctx.fillRect(q.x,q.y,1.6,1.6);}});
+    const tt=(t*.00016)%(1);
+    arcs.forEach((a,ai)=>{
+      ctx.beginPath();let started2=false;
+      a.smp.forEach(p=>{const q=proj(p,ry,rx);
+        if(q.z<-.3){started2=false;return}
+        if(!started2){ctx.moveTo(q.x,q.y);started2=true}else ctx.lineTo(q.x,q.y);});
+      ctx.strokeStyle='rgba(255,200,87,.35)';ctx.lineWidth=1;ctx.stroke();
+      const pi=(tt+ai/arcs.length)%1;
+      const idx=Math.floor(pi*(a.smp.length-1));
+      const q=proj(a.smp[idx],ry,rx);
+      if(q.z>-.3){ctx.fillStyle='rgba(255,220,140,.95)';
+        ctx.shadowBlur=8;ctx.shadowColor='#ffc857';
+        ctx.beginPath();ctx.arc(q.x,q.y,2.2,0,TAU);ctx.fill();ctx.shadowBlur=0;}
+    });
+    cities.forEach(c=>{const q=proj(c.p,ry,rx);
+      if(q.z<-.2)return;
+      ctx.fillStyle=c.hq?'#ffc857':'#3fd9ff';
+      ctx.shadowBlur=c.hq?14:8;ctx.shadowColor=c.hq?'#ffc857':'#3fd9ff';
+      ctx.beginPath();ctx.arc(q.x,q.y,c.hq?4:2.6,0,TAU);ctx.fill();ctx.shadowBlur=0;
+      ctx.fillStyle=c.hq?'rgba(255,200,87,.95)':'rgba(190,215,240,.8)';
+      ctx.font=(c.hq?'600 12px':'11px')+' Segoe UI';ctx.textAlign='left';
+      ctx.fillText(c.n,q.x+8,q.y+4);});
+  };
+};
+/* --- scene 6: products --- */
+const PROD=[
+ {n:'Synguard® Collection',t:'Medical exam & surgical',d:'Flagship medical glove platform engineered for clinical protection — AQL 0.65 or lower, EN 455 & ASTM tested.',
+  f:[['Standards','EN 455 · ASTM D6319'],['AQL','≤ 0.65'],['Sizes','XS – XL'],['Color','Blue / custom']]},
+ {n:'Synmax® Vinyl',t:'Stretch vinyl',d:'Proprietary stretch-vinyl technology with up to 400% elongation — the fit of nitrile, the economy of PVC.',
+  f:[['Elongation','up to 400%'],['Material','All-synthetic vinyl'],['Powder','Free'],['Use','Food · cleanroom · care']]},
+ {n:'Syntex™',t:'Nitrile platform',d:'Full nitrile line including biodegradable grade — 45-day degradation with 6.16% breakdown in landfill simulation.',
+  f:[['Biodegradable','45 days · 6.16%'],['Chemo-rated','Select grades'],['Textured','Full fingertip'],['Sizes','XS – XL']]},
+ {n:'SafeDon™',t:'Protective apparel',d:'CPE & SMS gowns, aprons, shoecovers, caps and masks — a single trusted source for the whole isolation envelope.',
+  f:[['Range','Gowns · aprons · caps'],['Material','CPE · SMS'],['Sterile opt.','Available'],['Fmt','Universal & custom']]},
+ {n:'Rehab & Care',t:'Beyond protection',d:'Electrodes, hot & cold therapy, cast & bandage protection — care products used by hospitals and homes alike.',
+  f:[['Electrodes','240M pcs/yr'],['Hot/cold packs','150M pcs/yr'],['Certs','CE · FDA'],['Users','Clinical + home']]},
+ {n:'Premium & Industrial',t:'Work · food · lab',d:'Diamond-texture grips, chemical-rated EN 374 lines and food-grade disposable programs for industrial buyers.',
+  f:[['Chemical','EN 374 · EN ISO 374'],['Grip','Diamond texture'],['Food-grade','Yes'],['MOQ','Flexible']]}];
+BOOT[6]=s=>{
+  const list=document.getElementById('prlist');
+  PROD.forEach((p,i)=>{
+    const c=document.createElement('div');c.className='chip';
+    c.innerHTML=`<span class="nm">${p.n}</span><span class="tg">${p.t}</span>`;
+    c.onclick=()=>pick(i);list.appendChild(c);
+  });
+  function pick(i){const p=PROD[i];
+    [...list.children].forEach((c,j)=>c.classList.toggle('sel',j===i));
+    const pn=document.getElementById('prName');pn.style.opacity=0;
+    setTimeout(()=>{pn.textContent=p.n;document.getElementById('prTag').textContent=p.t;
+      document.getElementById('prDesc').textContent=p.d;
+      document.getElementById('prFacts').innerHTML=p.f.map(f=>`<div><span>${f[0]}</span><b>${f[1]}</b></div>`).join('');
+      pn.style.transition='opacity .4s';pn.style.opacity=1;},160);
+  }
+  s.start=()=>{if(!list.children[0].classList.contains('sel'))pick(0)};
+  s.el.style.background='radial-gradient(ellipse at 15% 80%,rgba(30,60,110,.35),transparent 55%)';
+};
+/* --- scene 7: capacity bars --- */
+BOOT[7]=s=>{
+  const cv=document.getElementById('capC'),ctx=cv.getContext('2d');
+  const dpr=devicePixelRatio||1;
+  function resize(){cv.width=cv.offsetWidth*dpr;cv.height=cv.offsetHeight*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
+  resize();s.resize=resize;
+  const DATA=[{l:'PE consumables',v:4.06,u:'bn pcs',c:'#3fd9ff'},
+    {l:'Face masks',v:3.6,u:'bn pcs',c:'#7c9bff'},
+    {l:'ECG electrodes',v:2.4,u:'bn pcs',c:'#ffc857'},
+    {l:'Hot & cold therapy',v:1.5,u:'bn pcs',c:'#ff7ab8'}];
+  s.start=()=>{started[7]=started[7]||performance.now()};
+  s.anim=t=>{
+    const W=cv.offsetWidth,H=cv.offsetHeight,e=since(7);
+    ctx.clearRect(0,0,W,H);
+    const max=4.6,bw=Math.min(110,W*.075),gap=W*.055,x0=W*.12,base=H*.8;
+    ctx.strokeStyle='rgba(120,150,190,.25)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(x0-30,base);ctx.lineTo(W*.94,base);ctx.stroke();
+    DATA.forEach((d,i)=>{
+      const p=clamp((e-400-i*260)/1400);
+      const h=(d.v/max)*(H*.52)*back(p,1.4);
+      const x=x0+i*(bw+gap);
+      const g=ctx.createLinearGradient(0,base-h,0,base);
+      g.addColorStop(0,d.c);g.addColorStop(1,d.c+'44');
+      ctx.fillStyle=g;ctx.shadowBlur=16;ctx.shadowColor=d.c;
+      ctx.fillRect(x,base-h,bw,h);ctx.shadowBlur=0;
+      if(p>.15){ctx.fillStyle='#fff';ctx.font='600 17px Segoe UI';ctx.textAlign='center';
+        ctx.fillText(d.v.toFixed(2)+'bn',x+bw/2,base-h-14);
+        ctx.fillStyle='rgba(160,180,205,.85)';ctx.font='12px Segoe UI';
+        ctx.fillText(d.l,x+bw/2,base+22);}
+    });
+    if(e>2100){ /* neon line leaps */
+      const p2=clamp((e-2100)/1200);
+      ctx.save();ctx.translate(0,-p2*26);ctx.scale(1+p2*.01,1+p2*.01);
+      ctx.beginPath();
+      DATA.forEach((d,i)=>{const x=x0+i*(bw+gap)+bw/2,y=base-(d.v/max)*(H*.52);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+      ctx.strokeStyle='rgba(63,217,255,.9)';ctx.lineWidth=2;
+      ctx.shadowBlur=14;ctx.shadowColor='#3fd9ff';ctx.stroke();ctx.restore();
+    }
+  };
+};
+/* --- scene 8: closing particles --- */
+BOOT[8]=s=>{
+  const cv=document.getElementById('pcEnd');
+  cv.width=cv.offsetWidth;cv.height=cv.offsetHeight;
+  s.P=makeTextParticles(cv,'PROTECTS',{seed:23,step:8});
+  s.start=()=>{started[8]=performance.now()};
+  s.anim=t=>{const pr=clamp((since(8)-500)/2800);runParticles(s.P,t,pr,'rgba(255,200,87,.9)',20)};
+};
+
+/* ================= main loop ================= */
+function frame(t){
+  if(flying){
+    ft+=16.7;const p=eio(clamp(ft/fdur));
+    cam.x=lerp(from.x,to.x,p);cam.y=lerp(from.y,to.y,p);cam.z=lerp(from.z,to.z,p);
+    cam.ry=lerp(from.ry,to.ry,p);cam.rx=lerp(from.rx,to.rx,p);
+  }
+  applyCam();
+  drawSky(t);drawGrain(t);
+  const s=scenes[cur];
+  if(!flying&&s.anim)s.anim(t);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
