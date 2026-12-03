@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <!--
-  INTCO Medical — Cinematic Interactive Deck v4
+  INTCO Medical — Cinematic Interactive Deck v5
   Techniques borrowed (with credits):
   - CSS 3D camera navigation: inspired by impress.js (MIT, github.com/impress/impress.js)
   - Easing functions & deterministic random: from Lemo-Opuscar core/lib.js (MIT, github.com/lemomo-ai/lemo-opuscar)
   - Camera grammar principles ("4+ camera moves, transitions inside the medium"):
     Lemo-Opuscar DIRECTOR.md (CC-BY-NC, principles applied, no text copied)
-  All rendering is code-driven; no generated images.
+  Code-driven rendering + official INTCO photography (extracted from the company deck 2025.11).
+  Sound: fully synthesized WebAudio (no audio files).
 -->
 <html lang="en">
 <head>
@@ -126,6 +127,48 @@ canvas{display:block}
   padding:11px 2px;font-size:14px}
 #glmeta .r span:first-child{color:var(--dim)}
 #glmeta .r span:last-child{color:#fff}
+/* ---------- v5: photos / gallery / certs / sound / eggs ---------- */
+#sndBtn{position:fixed;top:18px;right:22px;z-index:40;width:42px;height:42px;border-radius:50%;
+  border:1px solid var(--line);background:rgba(10,16,28,.7);font-size:17px;
+  display:flex;align-items:center;justify-content:center;transition:.3s;opacity:.85}
+#sndBtn:hover{border-color:var(--gold);transform:scale(1.1)}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%) translateY(26px);z-index:46;
+  background:rgba(10,16,28,.95);border:1px solid var(--gold);border-radius:6px;padding:13px 24px;
+  max-width:min(540px,90vw);font-size:14px;line-height:1.6;color:var(--ink);opacity:0;
+  transition:.45s cubic-bezier(.2,.9,.3,1);pointer-events:none;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast b{color:var(--gold)}
+.egg{position:absolute;width:26px;height:26px;z-index:6;display:flex;align-items:center;justify-content:center}
+.egg i{width:9px;height:9px;border-radius:50%;background:var(--gold);opacity:.7;
+  box-shadow:0 0 12px var(--gold);animation:eggPulse 2.4s infinite}
+@keyframes eggPulse{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.6);opacity:1}}
+#confetti{position:fixed;inset:0;z-index:45;pointer-events:none}
+.ph{overflow:hidden;position:relative;cursor:none;background:#0a0f1a}
+.ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .8s cubic-bezier(.2,.9,.3,1)}
+.ph:hover img{transform:scale(1.09)}
+.ph:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(4,8,18,.72));pointer-events:none}
+.ph .cap{position:absolute;left:12px;bottom:10px;z-index:2;font-size:11px;letter-spacing:.14em;
+  text-transform:uppercase;color:#e6eef8}
+.wipe{clip-path:inset(0 100% 0 0);transition:clip-path 1.2s cubic-bezier(.6,0,.2,1)}
+.on .wipe{clip-path:inset(0 0 0 0)}
+.pop{opacity:0;transform:scale(.55);transition:opacity .7s,transform .9s cubic-bezier(.34,1.7,.4,1)}
+.on .pop{opacity:1;transform:scale(1)}
+#facwrap{width:min(1150px,92vw)}
+#facGrid{display:grid;grid-template-columns:1.5fr 1fr 1fr;grid-template-rows:185px 185px;gap:12px;margin-top:26px}
+#facGrid .ph:first-child{grid-row:1/3}
+#facFacts{display:flex;gap:44px;margin-top:28px}
+#facFacts b{font-size:26px;font-weight:200;color:var(--gold)}
+#facFacts span{display:block;font-size:11px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase;margin-top:5px}
+#galwrap{width:min(1150px,92vw)}
+#galGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:30px}
+#galGrid .ph{height:198px}
+#certwrap{text-align:center;width:min(1000px,92vw)}
+#certRow{display:flex;gap:24px;justify-content:center;margin-top:42px;flex-wrap:wrap}
+#certRow img{height:132px;border-radius:8px;background:#fff;padding:10px;
+  box-shadow:0 16px 44px rgba(0,0,0,.55);transition:transform .4s}
+#certRow img:hover{transform:translateY(-9px) scale(1.07)}
+#prImg{width:100%;height:168px;object-fit:cover;border-radius:4px;margin-bottom:16px;
+  transition:opacity .4s;filter:saturate(1.05)}
 /* ---------- mobile ---------- */
 @media (max-width:760px){
   #stats{grid-template-columns:repeat(2,1fr);gap:20px 30px}
@@ -139,6 +182,13 @@ canvas{display:block}
   #dots{right:12px;bottom:12px;gap:7px}
   #dots i{width:12px;height:12px}
   #notes{max-width:88vw;font-size:12px}
+  #facGrid{grid-template-columns:repeat(2,1fr);grid-auto-rows:120px;gap:8px}
+  #facGrid .ph:first-child{grid-row:auto}
+  #galGrid{grid-template-columns:repeat(2,1fr);gap:8px}
+  #galGrid .ph{height:120px}
+  #certRow img{height:78px;padding:6px}
+  #facFacts{flex-wrap:wrap;gap:14px 26px}
+  #facFacts b{font-size:20px}
 }
 /* ---------- scene 6 : products ---------- */
 #prwrap{display:flex;gap:50px;width:min(1080px,90vw);align-items:stretch}
@@ -248,6 +298,26 @@ canvas{display:block}
     </div>
   </section>
 
+  <section class="scene" id="scF" data-x="-2650" data-y="2050" data-z="-7800" data-ry="-9" data-rx="0">
+    <div id="facwrap">
+      <div class="eyebrow kin" data-t="INSIDE THE FACTORIES"></div>
+      <h2 class="htitle kin" data-t="Click any wall."></h2>
+      <div id="facGrid">
+        <div class="ph wipe"><img src="img/fac_line.jpg" data-fact="A glove dipping line runs continuously — formers, coagulant bath, compounding, oven cure, stripping. Never stops."><div class="cap">Glove dipping line · live</div></div>
+        <div class="ph wipe" style="transition-delay:.18s"><img src="img/fac_aerial.jpg" data-fact="The Zibo industrial park anchors the group's glove manufacturing backbone."><div class="cap">Zibo industrial park</div></div>
+        <div class="ph wipe" style="transition-delay:.3s"><img src="img/fac_dip.jpg" data-fact="Ceramic formers are washed, coated and chained through the dip tanks in endless loops."><div class="cap">Dipping formers</div></div>
+        <div class="ph wipe" style="transition-delay:.42s"><img src="img/fac_chp.jpg" data-fact="Combined heat & power on site — vertical integration goes all the way down to energy."><div class="cap">CHP · on-site power</div></div>
+        <div class="ph wipe" style="transition-delay:.54s"><img src="img/fac_machine.jpg" data-fact="400+ production lines across 10+ bases, running 24/7."><div class="cap">Automated lines</div></div>
+      </div>
+      <div id="facFacts" class="fadeUp d4">
+        <div><b>10+</b><span>Manufacturing bases</span></div>
+        <div><b>400+</b><span>Production lines</span></div>
+        <div><b>87bn</b><span>Gloves per year</span></div>
+        <div><b>24/7</b><span>Continuous operation</span></div>
+      </div>
+    </div>
+  </section>
+
   <section class="scene" id="sc5" data-x="-2650" data-y="0" data-z="-11700" data-ry="0" data-rx="0">
     <div id="glwrap">
       <div><div class="eyebrow kin" data-t="A GLOBAL FOOTPRINT"></div>
@@ -271,6 +341,7 @@ canvas{display:block}
     <div id="prwrap" style="margin-top:26px">
       <div id="prlist"></div>
       <div id="prpanel" class="fadeUp d2">
+        <img id="prImg" src="img/prod_doctor.jpg" alt="">
         <div id="prName">—</div>
         <div id="prTag">—</div>
         <div id="prDesc">—</div>
@@ -279,7 +350,25 @@ canvas{display:block}
     </div>
   </section>
 
-  <section class="scene" id="sc7" data-x="0" data-y="-2050" data-z="-15600" data-ry="-7" data-rx="0">
+  <section class="scene" id="scG" data-x="0" data-y="-2050" data-z="-15600" data-ry="7" data-rx="0">
+    <div id="galwrap">
+      <div class="eyebrow kin" data-t="ONE ROOF, EVERY NEED"></div>
+      <h2 class="htitle kin" data-t="Beyond the glove."></h2>
+      <div id="galGrid">
+        <div class="ph pop" style="transition-delay:.1s"><img src="img/ppe_mask.jpg" data-fact="3.6 billion face masks a year — medical & KN95 grades."><div class="cap">Masks</div></div>
+        <div class="ph pop" style="transition-delay:.2s"><img src="img/ppe_shield.jpg" data-fact="Face shields complete the isolation envelope."><div class="cap">Face shields</div></div>
+        <div class="ph pop" style="transition-delay:.3s"><img src="img/ppe_gown.jpg" data-fact="SafeDon™ CPE & SMS gowns — sterile options available."><div class="cap">Isolation gowns</div></div>
+        <div class="ph pop" style="transition-delay:.4s"><img src="img/reh_wheelchair.jpg" data-fact="Rehab & mobility lines ship to clinical and home users alike."><div class="cap">Wheelchairs</div></div>
+        <div class="ph pop" style="transition-delay:.5s"><img src="img/reh_scooter.jpg" data-fact="Mobility scooters — one of the widest rehab portfolios in the industry."><div class="cap">Mobility scooters</div></div>
+        <div class="ph pop" style="transition-delay:.6s"><img src="img/care_nurse.jpg" data-fact="Care products used by hospitals and homes alike."><div class="cap">Home care</div></div>
+        <div class="ph pop" style="transition-delay:.7s"><img src="img/ther_cold.jpg" data-fact="Instant cold packs — activation by squeeze, no freezer needed."><div class="cap">Instant cold packs</div></div>
+        <div class="ph pop" style="transition-delay:.8s"><img src="img/ther_compress.jpg" data-fact="1.5 billion hot & cold therapy pieces a year."><div class="cap">Cold & hot compress</div></div>
+      </div>
+      <p class="sub fadeUp d5" style="margin:22px auto 0;text-align:center">Masks · shields · gowns · wheelchairs · mobility · therapy — every line a category leader. <span class="cy">Tap a photo for the story.</span></p>
+    </div>
+  </section>
+
+  <section class="scene" id="sc7" data-x="2650" data-y="-2050" data-z="-15600" data-ry="-7" data-rx="0">
     <div id="capwrap">
       <div class="eyebrow kin" data-t="BEYOND GLOVES"></div>
       <h2 class="htitle kin" data-t="Four more engines."></h2>
@@ -288,7 +377,27 @@ canvas{display:block}
     </div>
   </section>
 
-  <section class="scene" id="sc8" data-x="0" data-y="0" data-z="-19500" data-ry="0" data-rx="0">
+  <section class="scene" id="scC" data-x="2650" data-y="-4100" data-z="-19500" data-ry="-7" data-rx="0">
+    <div id="certwrap">
+      <div class="eyebrow kin" data-t="AUDITED &amp; TRUSTED"></div>
+      <h2 class="htitle kin" data-t="Papers that travel."></h2>
+      <p class="sub" style="margin:16px auto 0">Social compliance &amp; quality audits accepted by the world's largest retailers and healthcare groups.</p>
+      <div id="certRow">
+        <img class="pop" style="transition-delay:.15s" src="img/cert_bsci.jpg" alt="BSCI">
+        <img class="pop" style="transition-delay:.3s" src="img/cert_wrap.jpg" alt="WRAP">
+        <img class="pop" style="transition-delay:.45s" src="img/cert_ecovadis.jpg" alt="EcoVadis">
+        <img class="pop" style="transition-delay:.6s" src="img/cert_a.jpg" alt="Grade A">
+        <img class="pop" style="transition-delay:.75s" src="img/cert_bbb.jpg" alt="BBB">
+      </div>
+      <div id="badges" style="justify-content:center">
+        <div class="badge fadeUp d4">CE · FDA · ISO 13485</div>
+        <div class="badge fadeUp d5">EN 455 · EN 374 · ASTM</div>
+        <div class="badge fadeUp d6">ECOVADIS · SEP 2025</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="scene" id="sc8" data-x="0" data-y="-4100" data-z="-23400" data-ry="0" data-rx="0">
     <canvas id="pcEnd"></canvas>
     <div class="cwrap">
       <div class="eyebrow kin" data-t="INTCO MEDICAL · caring for your health"></div>
@@ -310,7 +419,10 @@ canvas{display:block}
 <div id="prog"></div>
 <div id="dots"></div>
 <div id="notes"></div>
-<div id="hint">← → NAVIGATE · DRAG 3D · F FULLSCREEN · N NOTES</div>
+<button id="sndBtn" title="Sound on/off">♪</button>
+<div id="toast"></div>
+<canvas id="confetti"></canvas>
+<div id="hint">← → NAVIGATE · CLICK PHOTOS &amp; GOLD DOTS · ♪ SOUND · F FULLSCREEN · N NOTES</div>
 
 <script>
 /* ================= borrowed easing lib (Lemo-Opuscar core/lib.js, MIT) ================= */
@@ -348,6 +460,7 @@ function applyCam(){
 }
 function goTo(i,cb){
   if(flying||i===cur||i<0||i>=scenes.length)return;
+  SND.whoosh();
   const prev=scenes[cur];
   if(cur===0&&!torn){torn=true;tearSlide();}
   from={...cam}; to={...scenes[i]}; ft=0; flying=true;
@@ -375,6 +488,7 @@ function tearSlide(){
 function enterScene(i){
   const s=scenes[i];
   s.el.classList.add('on');
+  SND.chime();
   if(!s.inited){s.inited=true;if(BOOT[i])BOOT[i](s);}
   if(s.start)s.start();
 }
@@ -405,7 +519,7 @@ addEventListener('touchend',e=>{
   if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.3){goTo(cur+(dx<0?1:-1));return}
   if(Date.now()-tt0<350&&Math.abs(dx)<14&&Math.abs(dy)<14){
     const t=e.target;
-    if(t.closest&&t.closest('canvas,.chip,.node,#dots i,#notes'))return;
+    if(t.closest&&t.closest('canvas,.chip,.node,#dots i,#notes,.ph,.egg,#sndBtn,#toast'))return;
     goTo(cur+(e.changedTouches[0].clientX>innerWidth/2?1:-1));
   }
 },{passive:true});
@@ -414,20 +528,26 @@ if('ontouchstart' in window){
   document.body.style.cursor='auto';
   document.getElementById('cursor').style.display='none';
 }
+let hotPrev=false;
 addEventListener('mousemove',e=>{mx.x=e.clientX/innerWidth-.5;mx.y=e.clientY/innerHeight-.5;
   const c=document.getElementById('cursor');c.style.left=e.clientX+'px';c.style.top=e.clientY+'px';
-  c.classList.toggle('hot',!!e.target.closest('.chip,.node,canvas,#dots i'));});
+  const hot=!!e.target.closest('.chip,.node,canvas,#dots i,.egg,.ph,#sndBtn');
+  c.classList.toggle('hot',hot);
+  if(hot&&!hotPrev)SND.tick(2100);hotPrev=hot;});
 
 const NOTES=[
- '<b>1/9</b> 开场。念平一点，让这页无聊——观众此刻的轻视，是后面每一秒的燃料。',
- '<b>2/9</b> 穿过被撕碎的白页，进入正题。粒子聚成 INTCO，停两拍再翻。',
- '<b>3/9</b> 数字全部来自官方 2025.11 PPT。87bn 是年产能只数，别念成 87。',
- '<b>4/9</b> 时间轴可点击。1993 创立、2009 淄博、2017 上市、2019 越南、2020 安庆+CHP、2022 智科园。',
- '<b>5/9</b> 良率仪表盘 99.9% 生长动画，配合"四大理由"逐条讲。',
- '<b>6/9</b> 3D 地球，可以拖拽转。总部淄博金点，海外基地越南/马来西亚，办公室德加日。',
- '<b>7/9</b> 产品星图：点左侧列表换右侧详情。可降解丁腈 45 天降解 6.16% 是记忆点。',
- '<b>8/9</b> 柱状图长完会"跳出来"（translateZ）。四大品类都是全球头部产能。',
- '<b>9/9</b> 收尾 PROTECTS + 联系方式。停在这里等提问。'
+ '<b>1/12</b> 开场。念平一点，让这页无聊——观众此刻的轻视，是后面每一秒的燃料。',
+ '<b>2/12</b> 穿过被撕碎的白页，粒子聚成 INTCO。页面右上有个金色小点，点它。',
+ '<b>3/12</b> 数字全部来自官方 2025.11 PPT：87bn 年产能、400+ 产线、99.9% 良率。',
+ '<b>4/12</b> 时间轴可点击、自动轮播：1993 创立 → 2017 上市 → 2019 越南 → 2020 安庆。',
+ '<b>5/12</b> 四大优势 + 99.9% 仪表盘。声音开了的话，翻页有呼啸声。',
+ '<b>6/12</b> 新页：真实工厂照片墙，每张照片都能点开看讲解。',
+ '<b>7/12</b> 3D 地球可拖拽，总部淄博金点，航线脉冲流动。',
+ '<b>8/12</b> 产品详情页带实拍图，点左侧列表切换六条产品线。',
+ '<b>9/12</b> 新页：产品全景画廊（口罩/面屏/隔离衣/轮椅/冷热敷），点照片有讲解+彩带。',
+ '<b>10/12</b> 柱状图长完会"跳出来"。四大品类都是全球头部产能。',
+ '<b>11/12</b> 认证墙：BSCI / WRAP / EcoVadis 实拍徽章，配 CE·FDA 文案。',
+ '<b>12/12</b> 收尾 PROTECTS + 联系方式。每页都藏了一颗金色彩蛋点，找齐 11 颗有惊喜 :)'
 ];
 
 /* ================= background sky (always-on) ================= */
@@ -510,6 +630,112 @@ function runParticles(P,t,progress,color,glow){
   c.globalAlpha=1;
 }
 
+/* ================= v5: synthesized sound (WebAudio, zero audio files) ================= */
+const SND=(()=>{
+  let ac=null,master=null,on=false,pad=null;
+  function ensure(){if(ac)return;
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    master=ac.createGain();master.gain.value=.42;master.connect(ac.destination);}
+  function noise(dur){const b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b;}
+  function whoosh(){if(!on)return;ensure();if(ac.state==='suspended')ac.resume();const t=ac.currentTime;
+    const src=ac.createBufferSource();src.buffer=noise(1.1);
+    const f=ac.createBiquadFilter();f.type='bandpass';f.Q.value=1.1;
+    f.frequency.setValueAtTime(220,t);f.frequency.exponentialRampToValueAtTime(2200,t+.5);
+    f.frequency.exponentialRampToValueAtTime(160,t+1.05);
+    const g=ac.createGain();g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(.32,t+.15);g.gain.linearRampToValueAtTime(0,t+1.05);
+    src.connect(f);f.connect(g);g.connect(master);src.start(t);src.stop(t+1.1);}
+  function tick(fr=2000){if(!on)return;ensure();const t=ac.currentTime;
+    const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=fr;
+    g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.0001,t+.09);
+    o.connect(g);g.connect(master);o.start(t);o.stop(t+.1);}
+  function chime(){if(!on)return;ensure();const t=ac.currentTime;
+    [523.25,659.25,783.99].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain();
+      o.type='sine';o.frequency.value=f;
+      g.gain.setValueAtTime(0,t+i*.06);g.gain.linearRampToValueAtTime(.1,t+i*.06+.02);
+      g.gain.exponentialRampToValueAtTime(.0001,t+i*.06+.8);
+      o.connect(g);g.connect(master);o.start(t+i*.06);o.stop(t+i*.06+.85);});}
+  function pop(){if(!on)return;ensure();const t=ac.currentTime;
+    const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';
+    o.frequency.setValueAtTime(320,t);o.frequency.exponentialRampToValueAtTime(880,t+.12);
+    g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.0001,t+.25);
+    o.connect(g);g.connect(master);o.start(t);o.stop(t+.3);}
+  function padStart(){if(pad)return;
+    const g=ac.createGain();g.gain.value=0;g.gain.linearRampToValueAtTime(.045,ac.currentTime+3.5);
+    const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=560;
+    g.connect(master);f.connect(g);
+    const os=[110,164.81,220].map(fr=>{const o=ac.createOscillator();o.type='triangle';
+      o.frequency.value=fr;o.detune.value=(Math.random()-.5)*9;o.connect(f);o.start();return o;});
+    const lfo=ac.createOscillator(),lg=ac.createGain();lfo.frequency.value=.06;lg.gain.value=130;
+    lfo.connect(lg);lg.connect(f.frequency);lfo.start();
+    pad={g,os,lfo};}
+  function toggle(){ensure();on=!on;
+    if(on){if(ac.state==='suspended')ac.resume();padStart();}
+    else if(pad){pad.g.gain.linearRampToValueAtTime(0,ac.currentTime+.5);
+      const p=pad;setTimeout(()=>{try{p.os.forEach(o=>o.stop());p.lfo.stop();}catch(e){}},600);pad=null;}
+    return on;}
+  return{whoosh,tick,chime,pop,toggle,isOn:()=>on};})();
+
+/* ================= v5: confetti ================= */
+const conf=document.getElementById('confetti'),cfx=conf.getContext('2d');
+let confP=[],confRun=false;
+function resizeConf(){conf.width=innerWidth;conf.height=innerHeight}
+resizeConf();addEventListener('resize',resizeConf);
+function burst(x,y,n=80){const cols=['#ffc857','#3fd9ff','#ff7ab8','#7c9bff','#ffffff'];
+  for(let i=0;i<n;i++)confP.push({x,y,vx:(Math.random()-.5)*15,vy:-Math.random()*13-3,
+    g:.34,s:3+Math.random()*4,c:cols[i%5],r:Math.random()*TAU,vr:(Math.random()-.5)*.3,life:1});
+  if(!confRun){confRun=true;confLoop();}}
+function confLoop(){cfx.clearRect(0,0,conf.width,conf.height);
+  confP=confP.filter(p=>p.life>0&&p.y<conf.height+30);
+  confP.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=p.g;p.r+=p.vr;p.life-=.012;
+    cfx.save();cfx.translate(p.x,p.y);cfx.rotate(p.r);cfx.globalAlpha=Math.max(0,p.life);
+    cfx.fillStyle=p.c;cfx.fillRect(-p.s/2,-p.s/2,p.s,p.s*.62);cfx.restore();});
+  if(confP.length)requestAnimationFrame(confLoop);
+  else{confRun=false;cfx.clearRect(0,0,conf.width,conf.height);}}
+
+/* ================= v5: toast + easter eggs ================= */
+let toastTimer=null;
+function toast(html){const t=document.getElementById('toast');t.innerHTML=html;
+  t.classList.add('show');SND.tick(1350);
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),4400);}
+const EGG_MSG={
+  1:'Every particle is drawn in code — no generated images anywhere in this deck.',
+  2:'87bn pieces a year ≈ about 11 gloves for every person on Earth.',
+  3:'1993: one production line in Zibo. Today: 10+ bases worldwide.',
+  4:'The gauge is live SVG math — and 99.9% is the real pass rate.',
+  5:'Every photo on this page is an INTCO real plant — no stock images.',
+  6:'Drag it harder — it has momentum, just like the company.',
+  7:'Biodegradable Syntex™ nitrile: 45 days → 6.16% mass breakdown.',
+  8:'That panda ice pack is real — 1.5bn therapy pieces a year.',
+  9:'The neon line just left the slide. Pure canvas, zero video.',
+  10:'EcoVadis renewed September 2025 — auditors keep coming back.',
+  11:'You found the last egg. Tell Nicole — she owes you a coffee ☕'};
+const EGG_POS={1:[86,20],2:[84,82],3:[80,88],4:[69,88],5:[87,14],6:[84,86],7:[87,10],8:[88,88],9:[87,16],10:[80,88],11:[86,14]};
+scenes.forEach((s,i)=>{
+  const p=EGG_POS[i];if(!p)return;
+  const d=document.createElement('div');d.className='egg';d.style.left=p[0]+'%';d.style.top=p[1]+'%';
+  d.innerHTML='<i></i>';s.el.appendChild(d);
+});
+document.addEventListener('click',e=>{
+  const eg=e.target.closest('.egg');
+  if(eg){const r=eg.getBoundingClientRect();burst(r.left+13,r.top+13,90);SND.pop();
+    const si=scenes.findIndex(s=>s.el.contains(eg));
+    toast('<b>✦ Easter egg</b> — '+(EGG_MSG[si]||''));return;}
+  const ph=e.target.closest('.ph');
+  if(ph){const f=ph.querySelector('[data-fact]');
+    if(f){burst(e.clientX,e.clientY,60);SND.pop();toast('<b>✦ Did you know</b> — '+f.dataset.fact);}}
+});
+/* sound button + first-gesture auto-enable */
+let sndAuto=false;
+function sndIcon(on){document.getElementById('sndBtn').textContent=on?'\u266A':'\u266A\u0338';
+  document.getElementById('sndBtn').style.color=on?'var(--gold)':'var(--dim)';}
+function autoSnd(e){if(sndAuto)return;
+  if(e&&e.target&&e.target.id==='sndBtn')return;
+  sndAuto=true;sndIcon(SND.toggle());}
+addEventListener('pointerdown',autoSnd,true);addEventListener('keydown',autoSnd,true);
+document.getElementById('sndBtn').onclick=e=>{e.stopPropagation();sndAuto=true;sndIcon(SND.toggle());};
+
 /* ================= BOOT: per-scene setup ================= */
 const BOOT={};
 const started={}; // activation timestamps
@@ -571,8 +797,8 @@ BOOT[4]=s=>{
       if(p<1)requestAnimationFrame(step);})(st);
   };
 };
-/* --- scene 5: globe --- */
-BOOT[5]=s=>{
+/* --- scene 6: globe --- */
+BOOT[6]=s=>{
   const cv=document.getElementById('globeC'),ctx=cv.getContext('2d');
   let W,H,R;const dpr=devicePixelRatio||1;
   function resize(){W=cv.offsetWidth;H=cv.offsetHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);R=Math.min(W,H)*.4;}
@@ -611,7 +837,7 @@ BOOT[5]=s=>{
     ry+=(e.clientX-drag.x)*.008;rxT=clamp(rxT+(e.clientY-drag.y)*.006,-.9,.9);
     drag={x:e.clientX,y:e.clientY};});
   addEventListener('pointerup',()=>{drag=null;vel=.0035});
-  s.start=()=>{started[5]=started[5]||performance.now()};
+  s.start=()=>{started[6]=started[6]||performance.now()};
   s.anim=t=>{
     if(!drag)ry+=vel;
     rx+=(rxT-rx)*.08;
@@ -649,21 +875,21 @@ BOOT[5]=s=>{
       ctx.fillText(c.n,q.x+8,q.y+4);});
   };
 };
-/* --- scene 6: products --- */
+/* --- scene 7: products --- */
 const PROD=[
- {n:'Synguard® Collection',t:'Medical exam & surgical',d:'Flagship medical glove platform engineered for clinical protection — AQL 0.65 or lower, EN 455 & ASTM tested.',
+ {n:'Synguard® Collection',img:'img/prod_doctor.jpg',t:'Medical exam & surgical',d:'Flagship medical glove platform engineered for clinical protection — AQL 0.65 or lower, EN 455 & ASTM tested.',
   f:[['Standards','EN 455 · ASTM D6319'],['AQL','≤ 0.65'],['Sizes','XS – XL'],['Color','Blue / custom']]},
- {n:'Synmax® Vinyl',t:'Stretch vinyl',d:'Proprietary stretch-vinyl technology with up to 400% elongation — the fit of nitrile, the economy of PVC.',
+ {n:'Synmax® Vinyl',img:'img/prod_stretch.jpg',t:'Stretch vinyl',d:'Proprietary stretch-vinyl technology with up to 400% elongation — the fit of nitrile, the economy of PVC.',
   f:[['Elongation','up to 400%'],['Material','All-synthetic vinyl'],['Powder','Free'],['Use','Food · cleanroom · care']]},
- {n:'Syntex™',t:'Nitrile platform',d:'Full nitrile line including biodegradable grade — 45-day degradation with 6.16% breakdown in landfill simulation.',
+ {n:'Syntex™',img:'img/prod_black.jpg',t:'Nitrile platform',d:'Full nitrile line including biodegradable grade — 45-day degradation with 6.16% breakdown in landfill simulation.',
   f:[['Biodegradable','45 days · 6.16%'],['Chemo-rated','Select grades'],['Textured','Full fingertip'],['Sizes','XS – XL']]},
- {n:'SafeDon™',t:'Protective apparel',d:'CPE & SMS gowns, aprons, shoecovers, caps and masks — a single trusted source for the whole isolation envelope.',
+ {n:'SafeDon™',img:'img/ppe_gown.jpg',t:'Protective apparel',d:'CPE & SMS gowns, aprons, shoecovers, caps and masks — a single trusted source for the whole isolation envelope.',
   f:[['Range','Gowns · aprons · caps'],['Material','CPE · SMS'],['Sterile opt.','Available'],['Fmt','Universal & custom']]},
- {n:'Rehab & Care',t:'Beyond protection',d:'Electrodes, hot & cold therapy, cast & bandage protection — care products used by hospitals and homes alike.',
+ {n:'Rehab & Care',img:'img/care_nurse.jpg',t:'Beyond protection',d:'Electrodes, hot & cold therapy, cast & bandage protection — care products used by hospitals and homes alike.',
   f:[['Electrodes','240M pcs/yr'],['Hot/cold packs','150M pcs/yr'],['Certs','CE · FDA'],['Users','Clinical + home']]},
- {n:'Premium & Industrial',t:'Work · food · lab',d:'Diamond-texture grips, chemical-rated EN 374 lines and food-grade disposable programs for industrial buyers.',
+ {n:'Premium & Industrial',img:'img/prod_lab.jpg',t:'Work · food · lab',d:'Diamond-texture grips, chemical-rated EN 374 lines and food-grade disposable programs for industrial buyers.',
   f:[['Chemical','EN 374 · EN ISO 374'],['Grip','Diamond texture'],['Food-grade','Yes'],['MOQ','Flexible']]}];
-BOOT[6]=s=>{
+BOOT[7]=s=>{
   const list=document.getElementById('prlist');
   PROD.forEach((p,i)=>{
     const c=document.createElement('div');c.className='chip';
@@ -672,17 +898,19 @@ BOOT[6]=s=>{
   });
   function pick(i){const p=PROD[i];
     [...list.children].forEach((c,j)=>c.classList.toggle('sel',j===i));
-    const pn=document.getElementById('prName');pn.style.opacity=0;
+    const pn=document.getElementById('prName'),pi=document.getElementById('prImg');
+    pn.style.opacity=0;pi.style.opacity=0;
     setTimeout(()=>{pn.textContent=p.n;document.getElementById('prTag').textContent=p.t;
       document.getElementById('prDesc').textContent=p.d;
       document.getElementById('prFacts').innerHTML=p.f.map(f=>`<div><span>${f[0]}</span><b>${f[1]}</b></div>`).join('');
+      pi.src=p.img;pi.style.opacity=1;
       pn.style.transition='opacity .4s';pn.style.opacity=1;},160);
   }
   s.start=()=>{if(!list.children[0].classList.contains('sel'))pick(0)};
   s.el.style.background='radial-gradient(ellipse at 15% 80%,rgba(30,60,110,.35),transparent 55%)';
 };
-/* --- scene 7: capacity bars --- */
-BOOT[7]=s=>{
+/* --- scene 9: capacity bars --- */
+BOOT[9]=s=>{
   const cv=document.getElementById('capC'),ctx=cv.getContext('2d');
   const dpr=devicePixelRatio||1;
   function resize(){cv.width=cv.offsetWidth*dpr;cv.height=cv.offsetHeight*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
@@ -691,9 +919,9 @@ BOOT[7]=s=>{
     {l:'Face masks',v:3.6,u:'bn pcs',c:'#7c9bff'},
     {l:'ECG electrodes',v:2.4,u:'bn pcs',c:'#ffc857'},
     {l:'Hot & cold therapy',v:1.5,u:'bn pcs',c:'#ff7ab8'}];
-  s.start=()=>{started[7]=started[7]||performance.now()};
+  s.start=()=>{started[9]=started[9]||performance.now()};
   s.anim=t=>{
-    const W=cv.offsetWidth,H=cv.offsetHeight,e=since(7);
+    const W=cv.offsetWidth,H=cv.offsetHeight,e=since(9);
     ctx.clearRect(0,0,W,H);
     const max=4.6,bw=Math.min(110,W*.075),gap=W*.055,x0=W*.12,base=H*.8;
     ctx.strokeStyle='rgba(120,150,190,.25)';ctx.lineWidth=1;
@@ -721,13 +949,13 @@ BOOT[7]=s=>{
     }
   };
 };
-/* --- scene 8: closing particles --- */
-BOOT[8]=s=>{
+/* --- scene 11: closing particles --- */
+BOOT[11]=s=>{
   const cv=document.getElementById('pcEnd');
   cv.width=cv.offsetWidth;cv.height=cv.offsetHeight;
   s.P=makeTextParticles(cv,'PROTECTS',{seed:23,step:8});
-  s.start=()=>{started[8]=performance.now()};
-  s.anim=t=>{const pr=clamp((since(8)-500)/2800);runParticles(s.P,t,pr,'rgba(255,200,87,.9)',20)};
+  s.start=()=>{started[11]=performance.now()};
+  s.anim=t=>{const pr=clamp((since(11)-500)/2800);runParticles(s.P,t,pr,'rgba(255,200,87,.9)',20)};
 };
 
 /* ================= main loop ================= */
