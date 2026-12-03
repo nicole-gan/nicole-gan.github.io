@@ -67,7 +67,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#04070d;font-family:
 <script>
 (function(){
 'use strict';
-window.__V='v7-trans';window.__INST=(window.__INST||0)+1;
+window.__V='v7-mat';window.__INST=(window.__INST||0)+1;
 const INST=window.__INST;
 /* ============================================================ utils */
 const TAU=Math.PI*2;
@@ -182,6 +182,8 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updat
   renderer.setSize(innerWidth,innerHeight);});
 const RAY=[];           // raycast-able meshes
 const texLoader=new THREE.TextureLoader();
+/* GitHub materials (MIT, mrdoob/three.js r160 examples/textures): spark + disc sprites */
+const TEX={spark:texLoader.load('tex/spark1.png'),disc:texLoader.load('tex/disc.png')};
 /* ---- robust text plane: fixed world-height, width from aspect ---- */
 function makeText(txt,o){o=o||{};
   const fs=64,weight=o.weight||800,font=(o.font||'Arial');
@@ -253,7 +255,7 @@ function makeTextParticles(text,n,seed,color,size){
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
   const mat=new THREE.PointsMaterial({color:color,size:size||.055,transparent:true,opacity:.95,
-    blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});
+    map:TEX.disc,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});
   const P=new THREE.Points(geo,mat);P.frustumCulled=false;
   P.userData={tgt,scat,count,progress:0,seed:R};
   return P;}
@@ -482,7 +484,7 @@ const s5=addScene({anchor:G(-6,-3,230),look:G(0,0,218),title:'Factories'});
   s5.beats=[];
 })();
 /* ---------- Scene 6 : globe ---------- */
-const s6=addScene({anchor:G(13,4,301),look:G(0,0,288),title:'The world'});
+const s6=addScene({anchor:G(24,9,316),look:G(0,0,288),title:'The world'});
 (function(){
   const R=11;
   const CITIES=[{n:'Zibo HQ',la:36.8,lo:118.0,hq:1},{n:'Qingzhou',la:36.7,lo:118.5},{n:'Anqing',la:30.5,lo:117.1},
@@ -503,6 +505,24 @@ const s6=addScene({anchor:G(13,4,301),look:G(0,0,288),title:'The world'});
   const globe=new THREE.Points(geo,new THREE.PointsMaterial({size:.16,vertexColors:true,transparent:true,opacity:0,depthWrite:false}));
   const spin=new THREE.Group();spin.position.set(0,0,288);spin.rotation.z=.41;
   spin.add(globe);s6.group.add(spin);s6.spin=spin;s6.globe=globe;
+  /* real earth: NASA-style equirect textures from mrdoob/three.js r160 (MIT) —
+     atmos + specular + normal map, drifting cloud layer, night city lights,
+     fresnel atmosphere shell. Same lat/lon mapping as the city labels above. */
+  const earthMat=new THREE.MeshPhongMaterial({map:texLoader.load('tex/earth_atmos_2048.jpg'),
+    specularMap:texLoader.load('tex/earth_specular_2048.jpg'),specular:new THREE.Color(0x0d1a26),
+    shininess:8,transparent:true,opacity:0,fog:false});
+  const earth=new THREE.Mesh(new THREE.SphereGeometry(R*.996,64,64),earthMat);spin.add(earth);
+  const clouds=new THREE.Mesh(new THREE.SphereGeometry(R*1.018,48,48),
+    new THREE.MeshPhongMaterial({map:texLoader.load('tex/earth_clouds_1024.png'),transparent:true,
+      opacity:0,depthWrite:false,fog:false}));spin.add(clouds);
+  const night=new THREE.Mesh(new THREE.SphereGeometry(R*1.001,48,48),
+    new THREE.MeshBasicMaterial({map:texLoader.load('tex/earth_lights_2048.png'),transparent:true,
+      opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));spin.add(night);
+  const atmo=new THREE.Mesh(new THREE.SphereGeometry(R*1.17,48,48),new THREE.ShaderMaterial({
+    side:THREE.BackSide,transparent:true,depthWrite:false,fog:false,uniforms:{uA:{value:0}},
+    vertexShader:'varying vec3 vN;varying vec3 vP;void main(){vN=normalize(normalMatrix*normal);vec4 wp=modelViewMatrix*vec4(position,1.);vP=wp.xyz;gl_Position=projectionMatrix*wp;}',
+    fragmentShader:'varying vec3 vN;varying vec3 vP;uniform float uA;void main(){float f=pow(1.-abs(dot(normalize(vN),normalize(-vP))),2.6);gl_FragColor=vec4(vec3(.35,.65,1.)*f*1.25,f*uA);}'}));
+  spin.add(atmo);s6.earthMat=earthMat;s6.clouds=clouds;s6.night=night;s6.atmo=atmo;
   s6.cities=CITIES.map(c=>{
     const g=new THREE.Group();
     const dot=new THREE.Mesh(new THREE.SphereGeometry(c.hq?.3:.14,10,10),
@@ -524,17 +544,21 @@ const s6=addScene({anchor:G(13,4,301),look:G(0,0,288),title:'The world'});
     const pulse=new THREE.Mesh(new THREE.SphereGeometry(.17,8,8),new THREE.MeshBasicMaterial({color:0xffd980,transparent:true,opacity:0}));
     spin.add(pulse);
     s6.arcs.push({line,pulse,curve,off:Math.random()});});
-  const ti=makeText('ONE WORLD. ONE SUPPLY CHAIN.',{h:.6,color:'#eaf2ff',weight:300});
-  ti.position.set(0,14.5,288);s6.group.add(ti);
-  const sub=makeText('Drag it — it has momentum.',{h:.34,color:'#3fd9ff',weight:500});
-  sub.position.set(0,13.6,288);s6.group.add(sub);
+  const ti=makeSprite('ONE WORLD. ONE SUPPLY CHAIN.',{h:.9,color:'#eaf2ff',weight:400});
+  ti.position.set(0,13.3,288);s6.group.add(ti);
+  const sub=makeSprite('Drag it — it has momentum.',{h:.48,color:'#3fd9ff',weight:500});
+  sub.position.set(0,12.7,288);s6.group.add(sub);
   const egg=new THREE.Mesh(new THREE.SphereGeometry(.16,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
   egg.position.set(0,-14.6,288);s6.group.add(egg);RAY.push(egg);egg.userData.egg=6;s6.egg=egg;
   s6.vel=.0035;s6.assemble=0;
   s6.update=(t)=>{
     const e=t-s6.t0;
     if(!s6.drag)s6.spin.rotation.y+=s6.vel;
-    s6.globe.material.opacity=clamp((e-100)/1200)*.95;
+    const ap=clamp((e-100)/1500);
+    s6.earthMat.opacity=ap;s6.clouds.material.opacity=ap*.5;s6.night.material.opacity=ap*.42;
+    s6.atmo.material.uniforms.uA.value=ap*.9;
+    s6.clouds.rotation.y+=s6.vel*.5;
+    s6.globe.material.opacity=clamp((e-100)/1200)*.26;
     s6.cities.forEach((c,i)=>{const p=clamp((e-500-i*120)/500);
       c.dot.material.opacity=p;c.lb.material.opacity=p*.95;});
     s6.arcs.forEach((a,i)=>{const p=clamp((e-900-i*160)/700);
@@ -723,17 +747,43 @@ const s11=addScene({anchor:G(0,0,647),look:G(0,0,638),title:'Protects'});
     if(s11.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
   s11.beats=[];
 })();
-/* star corridor: sparse points along the whole flight path, so camera flights
-   streak past stars between scenes ("transitions inside the medium") */
+/* star corridor: soft-glow sprite stars (three.js spark texture) in two layers,
+   drifting and twinkling — the camera streaks past them between scenes */
+const starLayers=[];
 (function(){
-  const N=1600,pos=new Float32Array(N*3),rn=rng(99);
-  for(let i=0;i<N;i++){pos[i*3]=(rn()-.5)*130;pos[i*3+1]=(rn()-.5)*80;pos[i*3+2]=-140+rn()*860;}
-  const g2=new THREE.BufferGeometry();
-  g2.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  const stars=new THREE.Points(g2,new THREE.PointsMaterial({color:0x9fc6ff,size:.13,
-    transparent:true,opacity:.8,depthWrite:false,sizeAttenuation:true}));
-  stars.frustumCulled=false;scene.add(stars);
+  [[1500,.16,.85,0x9fc6ff,99],[700,.34,.95,0xffe9c9,171]].forEach(cfg=>{
+    const N=cfg[0],pos=new Float32Array(N*3),rn=rng(cfg[4]);
+    for(let i=0;i<N;i++){pos[i*3]=(rn()-.5)*130;pos[i*3+1]=(rn()-.5)*80;pos[i*3+2]=-140+rn()*860;}
+    const g2=new THREE.BufferGeometry();
+    g2.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    const stars=new THREE.Points(g2,new THREE.PointsMaterial({color:cfg[3],size:cfg[1],
+      map:TEX.spark,transparent:true,opacity:cfg[2],depthWrite:false,sizeAttenuation:true,
+      blending:THREE.AdditiveBlending}));
+    stars.frustumCulled=false;scene.add(stars);starLayers.push(stars);});
 })();
+/* lights for the textured earth (Phong needs real light) */
+scene.add(new THREE.AmbientLight(0x9db4d8,.32));
+const sun=new THREE.DirectionalLight(0xfff2dc,1.05);sun.position.set(80,60,160);scene.add(sun);
+/* nebula backdrop: self-written fbm shader quad riding the whole flight —
+   deep-space dust, slow drift, faint gold highlights; renders behind everything */
+const nebulaMat=new THREE.ShaderMaterial({fog:false,depthTest:false,depthWrite:false,
+ uniforms:{uT:{value:0}},
+ vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,.9999,1.);}',
+ fragmentShader:`precision highp float;varying vec2 vUv;uniform float uT;
+ float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+ float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*n2(p);p*=2.03;a*=.5;}return v;}
+ void main(){vec2 p=vUv*3.5;p.x+=uT*.012;
+   float f1=fbm(p+vec2(0.,uT*.008));
+   float f2=fbm(p*1.7-vec2(uT*.011,0.));
+   vec3 col=vec3(.012,.02,.045);
+   col=mix(col,vec3(.10,.16,.34),smoothstep(.35,.85,f1*.65+f2*.35));
+   col=mix(col,vec3(.20,.10,.30),smoothstep(.55,.95,f2)*.6);
+   col+=vec3(.9,.7,.3)*pow(max(f1-.72,0.)*3.,2.)*.25;
+   gl_FragColor=vec4(col,1.);}`});
+const nebula=new THREE.Mesh(new THREE.PlaneGeometry(2,2),nebulaMat);
+nebula.frustumCulled=false;nebula.renderOrder=-1;scene.add(nebula);
 /* ============================================================ transition compositor
  * Architecture borrowed from "The Last Boring Slide" (repo has no license —
  * ideas studied, GLSL reimplemented from scratch for this deck): the outgoing
@@ -977,6 +1027,8 @@ function frame(){
   requestAnimationFrame(frame);
   const t=performance.now();  // single time base (rAF timestamp may differ in some envs)
   const dt=Math.min(.05,(t-prevT)/1000);prevT=t;
+  nebulaMat.uniforms.uT.value=t*.001;
+  starLayers.forEach((L,i)=>{L.material.opacity=(i?0.75:0.6)+0.25*Math.sin(t*.0016+i*2.1);});
   if(flying&&camA){
     /* transition compositor: two live views + fullscreen GLSL pass */
     const p=clamp((t-camA.t0)/camA.dur);
@@ -1012,7 +1064,7 @@ function frame(){
 enterScene(0);
 requestAnimationFrame(frame);
 /* expose for headless test */
-window.__deck={advance,back,go:goTo,info:()=>({scene:cur,title:SCENES[cur].title}),
+window.__CAM=camera;window.__SCENES=SCENES;window.__deck={advance,back,go:goTo,info:()=>({scene:cur,title:SCENES[cur].title}),
   state:()=>({cur,flying,beatIdx,camA:!!camA,kind:camA&&camA.kind,anchZ:SCENES[cur].anchor.z,frames:window.__frames,now:Date.now()})};
 })();
 </script>
