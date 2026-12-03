@@ -67,7 +67,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#04070d;font-family:
 <script>
 (function(){
 'use strict';
-window.__V='v6-2';window.__INST=(window.__INST||0)+1;
+window.__V='v7-trans';window.__INST=(window.__INST||0)+1;
 const INST=window.__INST;
 /* ============================================================ utils */
 const TAU=Math.PI*2;
@@ -734,22 +734,155 @@ const s11=addScene({anchor:G(0,0,647),look:G(0,0,638),title:'Protects'});
     transparent:true,opacity:.8,depthWrite:false,sizeAttenuation:true}));
   stars.frustumCulled=false;scene.add(stars);
 })();
-/* ============================================================ camera flight */
+/* ============================================================ transition compositor
+ * Architecture borrowed from "The Last Boring Slide" (repo has no license —
+ * ideas studied, GLSL reimplemented from scratch for this deck): the outgoing
+ * view renders into channel A, the incoming view into channel B, and a
+ * fullscreen GLSL pass composites them with a per-scene signature effect. */
 let cur=0,beatIdx=0,flying=false,camA=null,pendingBeat=false;
 const camTarget=new THREE.Vector3(0,0,-12);
 const mx={x:0,y:0};
+function warmScene(i){const s=SCENES[i];
+  if(!s.entered){s.entered=true;s.t0=performance.now();s.stage=0;}}
 function enterScene(i){const s=SCENES[i];
-  s.entered=true;s.t0=performance.now();s.stage=0;beatIdx=0;
-  SND.chime();buildDots();showNote(i);
-  if(pendingBeat){pendingBeat=false;advance();}}
+  s.entered=true;if(!s.t0){s.t0=performance.now();s.stage=0;}
+  SND.chime();buildDots();showNote(i);}
+const RT_SIZE=new THREE.Vector2();
+renderer.getDrawingBufferSize(RT_SIZE);
+function makeRT(){return new THREE.WebGLRenderTarget(RT_SIZE.x,RT_SIZE.y,
+  {minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:true});}
+const rtA=makeRT(),rtB=makeRT();
+addEventListener('resize',()=>{renderer.getDrawingBufferSize(RT_SIZE);
+  rtA.setSize(RT_SIZE.x,RT_SIZE.y);rtB.setSize(RT_SIZE.x,RT_SIZE.y);
+  for(const k in transMats)transMats[k].uniforms.uAsp.value=innerWidth/innerHeight;});
+const postScene=new THREE.Scene();
+const postCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const GLSL_HEAD=`precision highp float;
+uniform sampler2D tA;uniform sampler2D tB;
+uniform float uP;uniform float uAsp;uniform float uT;
+varying vec2 vUv;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vnoise(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float v=0.;float a=.5;
+ for(int i=0;i<5;i++){v+=a*vnoise(p);p=p*2.03+vec2(7.3,1.1);a*=.5;}return v;}
+float ei(float t){return t*t*(3.-2.*t);}`;
+const TRANS_DEF={
+ iris:{dur:1600,src:`float e=ei(uP);
+  vec2 q=(vUv-.5)*vec2(uAsp,1.);
+  float ang=atan(q.y,q.x);
+  float R=e*1.45*(1.+.07*sin(ang*8.+uT*.7)+.05*sin(ang*13.-uT));
+  float r=length(q);
+  float m=smoothstep(R+.02,R-.02,r);
+  vec2 uvB=.5+(vUv-.5)*mix(1.18,1.,e);
+  vec3 c=mix(texture2D(tA,vUv).rgb,texture2D(tB,uvB).rgb,m);
+  float ring=smoothstep(R-.12,R,r)*(1.-smoothstep(R+.05,R+.2,r));
+  c*=1.-ring*.5;
+  if(e>.001&&e<.999)c+=vec3(1.,.78,.35)*exp(-abs(r-R)*22.)*.35;
+  return c;`},
+ wash:{dur:1900,src:`float e=uP;
+  vec2 q=vUv*vec2(uAsp,1.);
+  float lip=.10*(fbm(q*2.3+vec2(e*2.2,0.))-.5)*2.+.028*sin(q.x*9.+e*18.)+.016*(vnoise(q*13.)-.5);
+  float F=mix(-.4,2.5,ei(e));
+  float s=dot(normalize(vec2(.34,1.)),q);
+  float a=F-s+lip;
+  float edge=exp(-max(a,0.)*16.);
+  vec2 duv=vec2(vnoise(q*9.+vec2(e*3.,0.)),vnoise(q*9.+vec2(4.7,2.)))-.5;
+  vec3 cB=texture2D(tB,vUv+duv*edge*.05).rgb;
+  vec3 cA=texture2D(tA,vUv).rgb;
+  cA*=1.-smoothstep(.3,0.,a)*.28;
+  float m=smoothstep(0.,.02,a);
+  vec3 c=mix(cB,cA,m);
+  c+=vec3(.85,.9,1.)*exp(-abs(a)*26.)*.20;
+  return c;`},
+ tiles:{dur:1800,src:`float e=uP;
+  vec2 n=vec2(9.,9.);
+  vec2 cell=floor(vUv*n);vec2 f=fract(vUv*n);
+  float h=hash(cell*.73);
+  float st=clamp(e*1.7-h*.7,0.,1.);
+  float ph=st*2.;
+  vec2 base=cell/n;
+  vec3 c;
+  float shv=abs(cos(ph*3.14159));
+  if(ph<1.){c=texture2D(tA,base+f/n).rgb;}
+  else{c=texture2D(tB,base+vec2(1.-f.x,f.y)/n).rgb;}
+  c*=.2+.8*shv;
+  float gap=smoothstep(0.,.05,min(f.x,1.-f.x))*smoothstep(0.,.05,min(f.y,1.-f.y));
+  c*=mix(.45,1.,gap);
+  return c;`},
+ slam:{dur:1400,src:`float e=uP;
+  vec2 c2=vUv-.5;
+  float z1=1.+ei(clamp(e/.55,0.,1.))*1.9;
+  vec3 a=vec3(0.);
+  for(int i=0;i<4;i++){float t=float(i)/4.;a+=texture2D(tA,.5+c2/(z1*(1.-t*.12))).rgb;}
+  a/=4.;
+  a*=1.-smoothstep(.28,.6,e);
+  float k=clamp((e-.42)/.58,0.,1.);k=1.-pow(1.-k,3.);
+  vec2 shk=vec2(vnoise(vec2(e*47.,1.))-.5,vnoise(vec2(2.,e*47.))-.5)*.02*exp(-abs(e-.55)*9.);
+  vec2 uvB=.5+c2/mix(2.1,1.,k)+shk;
+  vec3 b=texture2D(tB,uvB).rgb;
+  vec3 c=mix(a,b,smoothstep(.45,.56,e));
+  c+=vec3(1.,.9,.7)*exp(-abs(e-.52)*26.)*.22;
+  return c;`},
+ tear:{dur:1700,src:`float e=uP;
+  float xf=ei(e)*1.45-.22;
+  float n1=(fbm(vec2(vUv.y*8.,3.))-.5)*.07+.02*(vnoise(vec2(vUv.y*60.,7.))-.5);
+  float side=vUv.x-(xf+n1);
+  vec3 cA=texture2D(tA,vUv+vec2(max(side,0.)*.08,0.)).rgb;
+  float curl=exp(-max(side,0.)*34.);
+  cA*=1.-curl*.35;cA+=vec3(.95,.93,.88)*curl*.30;
+  vec3 cB=texture2D(tB,vUv).rgb;
+  vec3 c=mix(cB,cA,step(0.,side));
+  float fib=.006*(vnoise(vec2(vUv.y*140.,2.))-.5);
+  float ew=exp(-abs(side-fib)*180.);
+  c=mix(c,vec3(.93,.91,.87),ew*.85);
+  return c;`},
+ dawn:{dur:1500,src:`float e=uP;
+  float y=ei(e)*1.5-.25;
+  float band=exp(-abs(vUv.y-y)*10.);
+  float m=smoothstep(0.,.015,vUv.y-y);
+  vec3 c=mix(texture2D(tA,vUv).rgb,texture2D(tB,vUv).rgb,m);
+  vec3 gold=vec3(1.,.8,.45);
+  c+=gold*band*.45;
+  c+=gold*.15*band*vnoise(vec2(vUv.x*60.,y*4.));
+  return c;`}};
+const transMats={};
+for(const k in TRANS_DEF){transMats[k]=new THREE.ShaderMaterial({
+  uniforms:{tA:{value:rtA.texture},tB:{value:rtB.texture},
+    uP:{value:0},uAsp:{value:innerWidth/innerHeight},uT:{value:0}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:GLSL_HEAD+'vec3 fx_'+k+'(){'+TRANS_DEF[k].src+'}\n'+
+    'void main(){gl_FragColor=vec4(fx_'+k+'(),1.);}',
+  depthTest:false,depthWrite:false});}
+const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),transMats.iris);
+quad.frustumCulled=false;postScene.add(quad);
+renderer.setRenderTarget(rtA);
+for(const k in transMats){quad.material=transMats[k];renderer.render(postScene,postCam);}
+renderer.setRenderTarget(null);
+quad.material=transMats.iris;
+/* per-scene signature transition (entering scene i from the previous one) */
+const TFWD={1:'iris',2:'slam',3:'dawn',4:'wash',5:'tiles',6:'iris',7:'tear',8:'tiles',9:'slam',10:'dawn',11:'iris'};
 function goTo(i,fast){if(flying||i===cur||i<0||i>=SCENES.length)return;
   SND.whoosh();
-  const from=camera.position.clone(),fromT=camTarget.clone();
-  const to=SCENES[i].anchor.clone(),toT=SCENES[i].look.clone();
-  camA={t0:performance.now(),dur:fast?900:1750,from,fromT,to,toT,i};
+  const kind=fast?'iris':(TFWD[i]||'iris');
+  const dur=fast?950:TRANS_DEF[kind].dur;
+  warmScene(i);
+  camA={t0:performance.now(),dur,kind,i,
+    from:SCENES[cur].anchor.clone(),fromT:camTarget.clone(),
+    to:SCENES[i].anchor.clone(),toT:SCENES[i].look.clone(),
+    fromZ:SCENES[cur].anchor.z,toZ:SCENES[i].anchor.z};
   flying=true;}
-function finishGo(){flying=false;cur=camA.i;camA=null;enterScene(cur);}
-/* beats: advance within scene, else fly to next */
+function finishGo(){flying=false;const i=camA.i;camA=null;cur=i;beatIdx=0;
+  SND.chime();buildDots();showNote(i);
+  if(pendingBeat){pendingBeat=false;advance();}}
+function renderView(pos,look,rt){
+  camera.position.copy(pos);
+  camera.position.x+=mx.x*2.2;camera.position.y+=-mx.y*1.4;
+  camTarget.copy(look);camera.lookAt(camTarget);
+  SCENES.forEach(s=>{s.group.visible=Math.abs(s.anchor.z-pos.z)<48;});
+  renderer.setRenderTarget(rt);
+  renderer.render(scene,camera);}
+/* beats: advance within scene, else composite to next */
 function advance(){try{const s=SCENES[cur];
   if(flying){pendingBeat=true;return;}
   if(s.beats&&beatIdx<s.beats.length){s.beats[beatIdx]();beatIdx++;return;}
@@ -844,12 +977,25 @@ function frame(){
   requestAnimationFrame(frame);
   const t=performance.now();  // single time base (rAF timestamp may differ in some envs)
   const dt=Math.min(.05,(t-prevT)/1000);prevT=t;
-  /* camera tween */
-  if(camA){const p=clamp((t-camA.t0)/camA.dur),k=eInOut(p);
-    camera.position.lerpVectors(camA.from,camA.to,k);
-    camTarget.lerpVectors(camA.fromT,camA.toT,k);
-    if(p>=1)finishGo();}
-  else if(!flying){camera.position.copy(SCENES[cur].anchor);
+  if(flying&&camA){
+    /* transition compositor: two live views + fullscreen GLSL pass */
+    const p=clamp((t-camA.t0)/camA.dur);
+    SCENES.forEach(s=>{const dA=Math.abs(s.anchor.z-camA.fromZ),dB=Math.abs(s.anchor.z-camA.toZ);
+      if(s.entered&&Math.min(dA,dB)<90)s.update(t,dt);});
+    const e=eInOut(p);
+    renderView(camA.from,camA.fromT,rtA);
+    const bp=new THREE.Vector3().lerpVectors(camA.from,camA.to,.12+.88*e);
+    const bl=new THREE.Vector3().lerpVectors(camA.fromT,camA.toT,.12+.88*e);
+    renderView(bp,bl,rtB);
+    const mat=transMats[camA.kind];
+    mat.uniforms.tA.value=rtA.texture;mat.uniforms.tB.value=rtB.texture;
+    mat.uniforms.uP.value=p;mat.uniforms.uT.value=t/1000;
+    quad.material=mat;
+    renderer.setRenderTarget(null);
+    renderer.render(postScene,postCam);
+    if(p>=1)finishGo();
+  }else{
+  if(!flying){camera.position.copy(SCENES[cur].anchor);
     camTarget.copy(SCENES[cur].look);}
   /* parallax */
   camera.position.x+=mx.x*2.2;camera.position.y+=-mx.y*1.4;
@@ -861,12 +1007,13 @@ function frame(){
     if(s.entered&&(d<90||i===cur))s.update(t,dt);});
   if(window.__frames%60===0&&window.__dbgKeep)window.__dbg2={inst:INST,frames:window.__frames,hasCamA:!!camA,cur,flying};
   renderer.render(scene,camera);
+  }
  }catch(err){if(window.__frameErr.length<20)window.__frameErr.push(String(err&&err.message||err));}}
 enterScene(0);
 requestAnimationFrame(frame);
 /* expose for headless test */
 window.__deck={advance,back,go:goTo,info:()=>({scene:cur,title:SCENES[cur].title}),
-  state:()=>({cur,flying,beatIdx,camA:!!camA,anchZ:SCENES[cur].anchor.z,frames:window.__frames,now:Date.now()})};
+  state:()=>({cur,flying,beatIdx,camA:!!camA,kind:camA&&camA.kind,anchZ:SCENES[cur].anchor.z,frames:window.__frames,now:Date.now()})};
 })();
 </script>
 </body>
