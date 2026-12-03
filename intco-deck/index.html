@@ -1,636 +1,84 @@
 <!DOCTYPE html>
-<!--
-  INTCO Medical — Cinematic Interactive Deck v5
-  Techniques borrowed (with credits):
-  - CSS 3D camera navigation: inspired by impress.js (MIT, github.com/impress/impress.js)
-  - Easing functions & deterministic random: from Lemo-Opuscar core/lib.js (MIT, github.com/lemomo-ai/lemo-opuscar)
-  - Camera grammar principles ("4+ camera moves, transitions inside the medium"):
-    Lemo-Opuscar DIRECTOR.md (CC-BY-NC, principles applied, no text copied)
-  Code-driven rendering + official INTCO photography (extracted from the company deck 2025.11).
-  Sound: fully synthesized WebAudio (no audio files).
--->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>INTCO Medical — Cinematic Deck</title>
+<title>INTCO Medical — A Cinematic World</title>
+<!--
+  INTCO Medical — Cinematic WebGL Deck v6
+  Architecture inspired by "The Last Boring Slide" (@fluxxrider, Nov 2026):
+  a single continuous three.js world, camera-flight navigation, beat system.
+  Engine code written from scratch for INTCO. three.js r160 UMD (MIT, vendored).
+  Photography: INTCO official company deck 2025.11. Sound: WebAudio synthesis.
+-->
 <style>
-:root{
-  --bg:#06080f; --ink:#e8eef7; --dim:#8fa0b8; --cyan:#3fd9ff; --gold:#ffc857;
-  --line:rgba(120,150,190,.22); --crimson:#ff3b5c;
-}
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
-  font-family:"Segoe UI",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;cursor:none}
-canvas{display:block}
-#sky{position:fixed;inset:0;z-index:0}
-#viewport{position:fixed;inset:0;z-index:1;perspective:1150px;overflow:hidden}
-#stage{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
-.scene{position:absolute;inset:0;transform-style:preserve-3d;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;visibility:hidden}
-.scene.live{visibility:visible}
-/* ---------- overlays ---------- */
-#whiteout{position:fixed;inset:0;background:#fff;z-index:5;transition:opacity 1.2s;pointer-events:none}
-#grain{position:fixed;inset:0;z-index:6;pointer-events:none;opacity:.07}
-#vignette{position:fixed;inset:0;z-index:6;pointer-events:none;
-  background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,10,.55) 100%)}
-#cursor{position:fixed;width:34px;height:34px;border:1.5px solid var(--cyan);border-radius:50%;
-  z-index:60;pointer-events:none;transform:translate(-50%,-50%);transition:width .2s,height .2s,border-color .2s;opacity:.9}
-#cursor.hot{width:52px;height:52px;border-color:var(--gold)}
-#hint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:20;color:var(--dim);
-  font-size:12px;letter-spacing:.25em;opacity:.75}
-#dots{position:fixed;right:22px;bottom:22px;z-index:20;display:flex;gap:10px}
-#dots i{width:9px;height:9px;border-radius:50%;background:rgba(140,170,210,.3);cursor:none;transition:.3s}
-#dots i.on{background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
-#notes{position:fixed;right:22px;bottom:52px;z-index:25;max-width:330px;background:rgba(10,16,28,.9);
-  border:1px solid var(--line);border-left:3px solid var(--gold);padding:14px 16px;font-size:13px;
-  line-height:1.6;color:var(--dim);display:none}
-#notes b{color:var(--gold)}
-#prog{position:fixed;top:0;left:0;height:2px;background:linear-gradient(90deg,var(--cyan),var(--gold));
-  z-index:21;transition:width 1.4s cubic-bezier(.7,0,.3,1)}
-/* ---------- kinetic type ---------- */
-.kin{overflow:hidden}
-.kin span{display:inline-block;transform:translateY(110%);opacity:0;
-  transition:transform .9s cubic-bezier(.2,.9,.25,1),opacity .9s}
-.on .kin span{transform:translateY(0);opacity:1}
-.kin span:nth-child(odd){transition-delay:.05s}
-.fadeUp{opacity:0;transform:translateY(28px);transition:opacity .9s,transform 1s cubic-bezier(.2,.9,.3,1)}
-.on .fadeUp{opacity:1;transform:translateY(0)}
-.on .d1{transition-delay:.15s}.on .d2{transition-delay:.3s}.on .d3{transition-delay:.45s}
-.on .d4{transition-delay:.6s}.on .d5{transition-delay:.75s}.on .d6{transition-delay:.9s}
-/* ---------- scene 0 : boring ---------- */
-#sc0{background:#fff;color:#111}
-#sc0 .paper{width:min(760px,80vw);background:#fff;color:#1a1a1a;position:relative}
-#sc0 h1{font-size:34px;font-weight:600;color:#222;letter-spacing:.02em}
-#sc0 p{margin-top:14px;color:#777;font-size:15px}
-#sc0 .tiny{margin-top:40px;color:#aaa;font-size:11px;letter-spacing:.2em}
-#sc0 .tile{position:absolute;inset:0;background:#fff;display:flex;flex-wrap:wrap;overflow:hidden;
-  transition:transform 1s cubic-bezier(.5,0,.8,.4),opacity 1s}
-#sc0 .tile b{width:25%;height:50%;background:#fff;box-shadow:inset -1px 0 0 #eee,inset 0 -1px 0 #eee;
-  transition:transform 1s cubic-bezier(.5,0,.8,.4),opacity 1s}
-#sc0 .tile b:nth-child(2n){transform-origin:left top}
-#sc0.torn .tile{opacity:0}
-#sc0 .paper{transition:transform 1.2s cubic-bezier(.6,-.2,.8,.5),opacity 1.2s}
-#sc0.torn .paper{opacity:0}
-/* ---------- scene chrome shared ---------- */
-.eyebrow{font-size:12px;letter-spacing:.5em;color:var(--cyan);text-transform:uppercase;margin-bottom:18px;
-  text-shadow:0 2px 14px rgba(0,0,0,.7)}
-.htitle{font-size:clamp(30px,4.6vw,58px);font-weight:200;letter-spacing:.04em;line-height:1.12;
-  text-shadow:0 2px 22px rgba(0,0,0,.65)}
-.htitle b{font-weight:600;color:#fff}
-.gold{color:var(--gold)}
-.cy{color:var(--cyan)}
-.sub{color:var(--dim);font-size:clamp(13px,1.15vw,16px);line-height:1.7;margin-top:16px;max-width:640px}
-/* ---------- scene 1 : title particles ---------- */
-#sc1 canvas{position:absolute;inset:0;width:100%;height:100%}
-#sc1 .twrap{position:relative;z-index:2;text-align:center;margin-top:16vh}
-/* ---------- scene 2 : numbers ---------- */
-#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:34px 60px;margin-top:40px;width:min(900px,86vw)}
-.stat .n{font-size:clamp(34px,4.4vw,64px);font-weight:200;color:#fff;font-variant-numeric:tabular-nums}
-.stat .n small{font-size:.45em;color:var(--cyan);font-weight:400}
-.stat .l{font-size:12px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase;margin-top:6px}
-.stat{border-top:1px solid var(--line);padding-top:16px;position:relative}
-#badges{display:flex;gap:14px;margin-top:44px;flex-wrap:wrap;justify-content:center}
-.badge{border:1px solid rgba(255,200,87,.4);color:var(--gold);padding:8px 18px;font-size:12px;
-  letter-spacing:.15em;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
-/* ---------- scene 3 : timeline ---------- */
-#tlwrap{width:min(1100px,90vw)}
-#tline{position:relative;height:2px;background:var(--line);margin:90px 0 26px}
-#tline .fill{position:absolute;left:0;top:0;height:2px;width:0;background:linear-gradient(90deg,var(--cyan),var(--gold));transition:width 2s cubic-bezier(.6,0,.3,1)}
-.node{position:absolute;top:-7px;width:16px;height:16px;border-radius:50%;background:#0a0f1a;
-  border:2px solid var(--dim);cursor:none;transition:.3s;transform:translateX(-50%)}
-.node:hover,.node.sel{border-color:var(--gold);box-shadow:0 0 16px rgba(255,200,87,.5);transform:translateX(-50%) scale(1.25)}
-.node i{position:absolute;top:-34px;left:50%;transform:translateX(-50%);font-style:normal;
-  font-size:14px;color:var(--dim);letter-spacing:.05em;white-space:nowrap}
-.node.sel i{color:var(--gold)}
-#tcard{min-height:96px;border-left:2px solid var(--cyan);padding:10px 22px;color:var(--dim);
-  font-size:15px;line-height:1.7;opacity:0;transform:translateY(14px);transition:.5s}
-#tcard.show{opacity:1;transform:none}
-#tcard b{color:#fff;font-size:17px}
-/* ---------- scene 4 : why ---------- */
-#whywrap{display:flex;gap:60px;align-items:center;width:min(1060px,88vw)}
-#whys{flex:1.25}
-.wrow{display:flex;gap:20px;padding:22px 0;border-bottom:1px solid var(--line);align-items:baseline}
-.wrow .k{font-size:13px;color:var(--gold);letter-spacing:.2em;min-width:46px}
-.wrow h3{font-size:clamp(16px,1.6vw,21px);font-weight:500;color:#fff}
-.wrow p{font-size:13px;color:var(--dim);margin-top:5px;line-height:1.6}
-#gaugeBox{flex:1;text-align:center}
-#gauge{filter:drop-shadow(0 0 24px rgba(63,217,255,.25))}
-#gauge .gv{font-size:52px;font-weight:200;fill:#fff}
-#gauge .gl{font-size:12px;fill:var(--dim);letter-spacing:3px}
-/* ---------- scene 5 : globe ---------- */
-#sc5 .htitle{margin-bottom:8px}
-#globeC{width:min(62vh,560px);height:min(62vh,560px);cursor:none;touch-action:none}
-#glwrap{display:flex;gap:40px;align-items:center}
-#glmeta{max-width:300px}
-#glmeta .r{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);
-  padding:11px 2px;font-size:14px}
-#glmeta .r span:first-child{color:var(--dim)}
-#glmeta .r span:last-child{color:#fff}
-/* ---------- v5: photos / gallery / certs / sound / eggs ---------- */
-#sndBtn{position:fixed;top:18px;right:22px;z-index:40;width:42px;height:42px;border-radius:50%;
-  border:1px solid var(--line);background:rgba(10,16,28,.7);font-size:17px;
-  display:flex;align-items:center;justify-content:center;transition:.3s;opacity:.85}
-#sndBtn:hover{border-color:var(--gold);transform:scale(1.1)}
-#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%) translateY(26px);z-index:46;
-  background:rgba(10,16,28,.95);border:1px solid var(--gold);border-radius:6px;padding:13px 24px;
-  max-width:min(540px,90vw);font-size:14px;line-height:1.6;color:var(--ink);opacity:0;
+html,body{width:100%;height:100%;overflow:hidden;background:#04070d;font-family:Arial,Helvetica,sans-serif}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#cursor{position:fixed;width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(63,217,255,.9);
+  pointer-events:none;z-index:50;transform:translate(-50%,-50%);transition:width .25s,height .25s,background .25s;mix-blend-mode:screen}
+#cursor.hot{width:44px;height:44px;background:rgba(63,217,255,.12)}
+#dots{position:fixed;right:20px;bottom:20px;z-index:40;display:flex;flex-direction:column;gap:9px}
+#dots i{width:11px;height:11px;border-radius:50%;border:1px solid rgba(160,180,210,.55);cursor:pointer;transition:.3s}
+#dots i.sel{background:#ffc857;border-color:#ffc857;box-shadow:0 0 10px #ffc857}
+#hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;font-size:11px;
+  letter-spacing:.22em;color:rgba(200,215,235,.55);white-space:nowrap}
+#sndBtn{position:fixed;top:18px;right:22px;z-index:44;width:42px;height:42px;border-radius:50%;
+  border:1px solid rgba(120,140,170,.4);background:rgba(8,14,26,.7);font-size:17px;color:#8fa2bb;
+  display:flex;align-items:center;justify-content:center;transition:.3s;cursor:pointer}
+#sndBtn:hover{border-color:#ffc857;transform:scale(1.1)}
+#toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%) translateY(26px);z-index:46;
+  background:rgba(8,14,26,.95);border:1px solid #ffc857;border-radius:6px;padding:13px 24px;
+  max-width:min(560px,90vw);font-size:14px;line-height:1.6;color:#eaf2ff;opacity:0;
   transition:.45s cubic-bezier(.2,.9,.3,1);pointer-events:none;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-#toast b{color:var(--gold)}
-.egg{position:absolute;width:26px;height:26px;z-index:6;display:flex;align-items:center;justify-content:center}
-.egg i{width:9px;height:9px;border-radius:50%;background:var(--gold);opacity:.7;
-  box-shadow:0 0 12px var(--gold);animation:eggPulse 2.4s infinite}
-@keyframes eggPulse{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.6);opacity:1}}
+#toast b{color:#ffc857}
 #confetti{position:fixed;inset:0;z-index:45;pointer-events:none}
-.ph{overflow:hidden;position:relative;cursor:none;background:#0a0f1a}
-.ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .8s cubic-bezier(.2,.9,.3,1)}
-.ph:hover img{transform:scale(1.09)}
-.ph:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(4,8,18,.72));pointer-events:none}
-.ph .cap{position:absolute;left:12px;bottom:10px;z-index:2;font-size:11px;letter-spacing:.14em;
-  text-transform:uppercase;color:#e6eef8}
-.wipe{clip-path:inset(0 100% 0 0);transition:clip-path 1.2s cubic-bezier(.6,0,.2,1)}
-.on .wipe{clip-path:inset(0 0 0 0)}
-.pop{opacity:0;transform:scale(.55);transition:opacity .7s,transform .9s cubic-bezier(.34,1.7,.4,1)}
-.on .pop{opacity:1;transform:scale(1)}
-#facwrap{width:min(1150px,92vw)}
-#facGrid{display:grid;grid-template-columns:1.5fr 1fr 1fr;grid-template-rows:185px 185px;gap:12px;margin-top:26px}
-#facGrid .ph:first-child{grid-row:1/3}
-#facFacts{display:flex;gap:44px;margin-top:28px}
-#facFacts b{font-size:26px;font-weight:200;color:var(--gold)}
-#facFacts span{display:block;font-size:11px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase;margin-top:5px}
-#galwrap{width:min(1150px,92vw)}
-#galGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:30px}
-#galGrid .ph{height:198px}
-#certwrap{text-align:center;width:min(1000px,92vw)}
-#certRow{display:flex;gap:24px;justify-content:center;margin-top:42px;flex-wrap:wrap}
-#certRow img{height:132px;border-radius:8px;background:#fff;padding:10px;
-  box-shadow:0 16px 44px rgba(0,0,0,.55);transition:transform .4s}
-#certRow img:hover{transform:translateY(-9px) scale(1.07)}
-#prImg{width:100%;height:168px;object-fit:cover;border-radius:4px;margin-bottom:16px;
-  transition:opacity .4s;filter:saturate(1.05)}
-/* ---------- mobile ---------- */
+#notes{position:fixed;left:24px;bottom:60px;z-index:44;max-width:min(520px,86vw);background:rgba(8,14,26,.92);
+  border:1px solid rgba(120,140,170,.4);border-left:3px solid #ffc857;border-radius:6px;
+  padding:14px 18px;font-size:13px;line-height:1.7;color:#cdd8e8;display:none}
+#notes.show{display:block}
+#load{position:fixed;inset:0;z-index:60;background:#04070d;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:20px;transition:opacity .8s}
+#load .bar{width:min(320px,60vw);height:2px;background:rgba(120,140,170,.25)}
+#load .bar i{display:block;height:100%;width:0;background:#ffc857;transition:width .3s}
+#load span{font-size:11px;letter-spacing:.3em;color:#8fa2bb}
+#load.off{opacity:0;pointer-events:none}
 @media (max-width:760px){
-  #stats{grid-template-columns:repeat(2,1fr);gap:20px 30px}
-  #whywrap,#prwrap,#glwrap{flex-direction:column;gap:26px;width:92vw}
-  #gaugeBox svg{width:200px;height:200px}
-  .eyebrow{letter-spacing:.3em;font-size:10px}
-  #glmeta{max-width:none}
-  #capC{height:34vh}
-  #contact{flex-direction:column;gap:8px}
-  #hint{font-size:10px;letter-spacing:.15em}
-  #dots{right:12px;bottom:12px;gap:7px}
-  #dots i{width:12px;height:12px}
-  #notes{max-width:88vw;font-size:12px}
-  #facGrid{grid-template-columns:repeat(2,1fr);grid-auto-rows:120px;gap:8px}
-  #facGrid .ph:first-child{grid-row:auto}
-  #galGrid{grid-template-columns:repeat(2,1fr);gap:8px}
-  #galGrid .ph{height:120px}
-  #certRow img{height:78px;padding:6px}
-  #facFacts{flex-wrap:wrap;gap:14px 26px}
-  #facFacts b{font-size:20px}
+  #cursor{display:none}
+  #hint{font-size:9px;letter-spacing:.12em}
+  #dots{right:10px;bottom:10px;gap:6px}
+  #dots i{width:9px;height:9px}
+  #notes{font-size:12px;left:12px;max-width:90vw}
 }
-/* ---------- scene 6 : products ---------- */
-#prwrap{display:flex;gap:50px;width:min(1080px,90vw);align-items:stretch}
-#prlist{flex:1.1;display:flex;flex-direction:column;gap:8px}
-.chip{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;
-  border:1px solid transparent;border-bottom:1px solid var(--line);cursor:none;transition:.25s;color:var(--dim)}
-.chip .nm{font-size:16px;color:var(--ink);font-weight:500}
-.chip .tg{font-size:11px;letter-spacing:.12em;text-transform:uppercase}
-.chip:hover{border-color:var(--cyan);background:rgba(63,217,255,.06)}
-.chip.sel{border-color:var(--gold);background:rgba(255,200,87,.07)}
-.chip.sel .nm{color:var(--gold)}
-#prpanel{flex:1;border:1px solid var(--line);background:rgba(10,16,28,.72);padding:30px 28px;
-  position:relative;overflow:hidden}
-#prpanel:before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:linear-gradient(var(--cyan),transparent)}
-#prName{font-size:clamp(20px,2vw,28px);font-weight:600;color:#fff}
-#prTag{font-size:11px;letter-spacing:.3em;color:var(--cyan);text-transform:uppercase;margin:8px 0 16px}
-#prDesc{color:var(--dim);font-size:14px;line-height:1.75;min-height:70px}
-#prFacts{margin-top:18px}
-#prFacts div{padding:9px 0;border-top:1px solid var(--line);font-size:13px;color:var(--dim);display:flex;justify-content:space-between}
-#prFacts b{color:var(--gold);font-weight:500}
-/* ---------- scene 7 : capacity ---------- */
-#capwrap{width:min(1000px,88vw);perspective:900px}
-#chartCard{transform:rotateX(20deg) translateZ(0);transition:transform 1.6s cubic-bezier(.2,.9,.3,1);transform-style:preserve-3d}
-.on #chartCard{transform:rotateX(0deg) translateZ(70px)}
-#capC{width:100%;height:min(46vh,420px);filter:drop-shadow(0 18px 40px rgba(0,0,0,.5))}
-/* ---------- scene 8 : closing ---------- */
-#sc8 canvas{position:absolute;inset:0;width:100%;height:100%}
-#sc8 .cwrap{position:relative;z-index:2;text-align:center}
-#contact{margin-top:34px;display:flex;gap:44px;justify-content:center;color:var(--dim);font-size:14px;letter-spacing:.06em}
-#contact b{color:var(--ink);font-weight:500}
 </style>
 </head>
 <body>
-<canvas id="sky"></canvas>
-<div id="viewport"><div id="stage">
-
-  <section class="scene" id="sc0" data-x="0" data-y="0" data-z="0" data-ry="0" data-rx="0">
-    <div class="paper">
-      <h1>INTCO Medical — Company Overview</h1>
-      <p>Prepared for our partners · November 2025</p>
-      <p style="margin-top:8px">A introduction of our manufacturing capabilities, product portfolio and global footprint.</p>
-      <div class="tiny">PRESS → TO CONTINUE</div>
-    </div>
-    <div class="tile"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
-  </section>
-
-  <section class="scene" id="sc1" data-x="0" data-y="0" data-z="-3900" data-ry="0" data-rx="0">
-    <canvas id="pcTitle"></canvas>
-    <div class="twrap">
-      <div class="eyebrow kin" data-t="EST. 1993 · ZIBO, CHINA"></div>
-      <h1 class="htitle kin" data-t="This slide had one job: to be forgotten."></h1>
-      <p class="sub fadeUp d2" style="margin:18px auto 0;text-align:center">What follows is not a deck. It is a flight through everything behind that white page.</p>
-    </div>
-  </section>
-
-  <section class="scene" id="sc2" data-x="2650" data-y="0" data-z="-3900" data-ry="-7" data-rx="0">
-    <div class="eyebrow kin" data-t="THE COMPANY IN NUMBERS"></div>
-    <h2 class="htitle kin" data-t="Scale, measured."></h2>
-    <div id="stats">
-      <div class="stat fadeUp d1"><div class="n"><span data-count="87">0</span><small>bn pcs / yr</small></div><div class="l">Annual glove capacity</div></div>
-      <div class="stat fadeUp d2"><div class="n"><span data-count="400">0</span><small>+</small></div><div class="l">Production lines</div></div>
-      <div class="stat fadeUp d3"><div class="n"><span data-count="99.9" data-dec="1">0</span><small>%</small></div><div class="l">Pass rate</div></div>
-      <div class="stat fadeUp d4"><div class="n"><span data-count="150">0</span><small>+</small></div><div class="l">Countries served</div></div>
-      <div class="stat fadeUp d5"><div class="n"><span data-count="15000">0</span><small>+</small></div><div class="l">Global customers</div></div>
-      <div class="stat fadeUp d6"><div class="n"><span data-count="273">0</span></div><div class="l">Patents &amp; IP</div></div>
-    </div>
-    <div id="badges">
-      <div class="badge fadeUp d4">#1 GLOVE MAKER IN CHINA</div>
-      <div class="badge fadeUp d5">#2 SYNTHETIC GLOVE MAKER WORLDWIDE</div>
-      <div class="badge fadeUp d6">FORBES GLOBAL 2000</div>
-      <div class="badge fadeUp d6">SZSE 300677</div>
-    </div>
-  </section>
-
-  <section class="scene" id="sc3" data-x="2650" data-y="2050" data-z="-7800" data-ry="-9" data-rx="0">
-    <div id="tlwrap">
-      <div class="eyebrow kin" data-t="THREE DECADES OF BUILDING"></div>
-      <h2 class="htitle kin" data-t="1993 → today."></h2>
-      <div id="tline"><div class="fill"></div></div>
-      <div id="tcard"></div>
-    </div>
-  </section>
-
-  <section class="scene" id="sc4" data-x="0" data-y="2050" data-z="-7800" data-ry="7" data-rx="0">
-    <div id="whywrap">
-      <div id="whys">
-        <div class="eyebrow kin" data-t="WHY PARTNERS STAY"></div>
-        <h2 class="htitle kin" data-t="Four reasons."></h2>
-        <div class="wrow fadeUp d1"><div class="k">01</div><div><h3>Full vertical integration</h3><p>From raw PVC &amp; nitrile compounding to finished product — cost and quality controlled in-house.</p></div></div>
-        <div class="wrow fadeUp d2"><div class="k">02</div><div><h3>Multi-base manufacturing</h3><p>China (Zibo · Qingzhou · Anqing · Huaibei · Jiangxi · Zhenjiang) plus Vietnam — supply-chain resilience by design.</p></div></div>
-        <div class="wrow fadeUp d3"><div class="k">03</div><div><h3>Certified for your market</h3><p>CE / FDA / ISO 13485 / EN 455 / EN 374 across sites, matched to destination regulations.</p></div></div>
-        <div class="wrow fadeUp d4"><div class="k">04</div><div><h3>Healthcare + consumer reach</h3><p>Medical devices and protective consumables under one roof — 15,000+ customers can't all be wrong.</p></div></div>
-      </div>
-      <div id="gaugeBox" class="fadeUp d3">
-        <svg id="gauge" width="260" height="260" viewBox="0 0 260 260">
-          <circle cx="130" cy="130" r="108" fill="none" stroke="rgba(120,150,190,.15)" stroke-width="10"/>
-          <circle id="gArc" cx="130" cy="130" r="108" fill="none" stroke="url(#gGrad)" stroke-width="10"
-            stroke-linecap="round" stroke-dasharray="678" stroke-dashoffset="678"
-            transform="rotate(135 130 130)"/>
-          <defs><linearGradient id="gGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#3fd9ff"/><stop offset="1" stop-color="#ffc857"/>
-          </linearGradient></defs>
-          <text class="gv" x="130" y="126" text-anchor="middle"><tspan id="gNum">0</tspan>%</text>
-          <text class="gl" x="130" y="156" text-anchor="middle">QUALITY PASS RATE</text>
-        </svg>
-      </div>
-    </div>
-  </section>
-
-  <section class="scene" id="scF" data-x="-2650" data-y="2050" data-z="-7800" data-ry="-9" data-rx="0">
-    <div id="facwrap">
-      <div class="eyebrow kin" data-t="INSIDE THE FACTORIES"></div>
-      <h2 class="htitle kin" data-t="Click any wall."></h2>
-      <div id="facGrid">
-        <div class="ph wipe"><img src="img/fac_line.jpg" data-fact="A glove dipping line runs continuously — formers, coagulant bath, compounding, oven cure, stripping. Never stops."><div class="cap">Glove dipping line · live</div></div>
-        <div class="ph wipe" style="transition-delay:.18s"><img src="img/fac_aerial.jpg" data-fact="The Zibo industrial park anchors the group's glove manufacturing backbone."><div class="cap">Zibo industrial park</div></div>
-        <div class="ph wipe" style="transition-delay:.3s"><img src="img/fac_dip.jpg" data-fact="Ceramic formers are washed, coated and chained through the dip tanks in endless loops."><div class="cap">Dipping formers</div></div>
-        <div class="ph wipe" style="transition-delay:.42s"><img src="img/fac_chp.jpg" data-fact="Combined heat & power on site — vertical integration goes all the way down to energy."><div class="cap">CHP · on-site power</div></div>
-        <div class="ph wipe" style="transition-delay:.54s"><img src="img/fac_machine.jpg" data-fact="400+ production lines across 10+ bases, running 24/7."><div class="cap">Automated lines</div></div>
-      </div>
-      <div id="facFacts" class="fadeUp d4">
-        <div><b>10+</b><span>Manufacturing bases</span></div>
-        <div><b>400+</b><span>Production lines</span></div>
-        <div><b>87bn</b><span>Gloves per year</span></div>
-        <div><b>24/7</b><span>Continuous operation</span></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="scene" id="sc5" data-x="-2650" data-y="0" data-z="-11700" data-ry="0" data-rx="0">
-    <div id="glwrap">
-      <div><div class="eyebrow kin" data-t="A GLOBAL FOOTPRINT"></div>
-        <h2 class="htitle kin" data-t="Drag the world."></h2>
-        <div id="glmeta" class="fadeUp d3" style="margin-top:30px">
-          <div class="r"><span>Manufacturing bases</span><span>10+</span></div>
-          <div class="r"><span>Overseas plants</span><span>Vietnam · Malaysia</span></div>
-          <div class="r"><span>Global offices</span><span>DE · CA · JP · US</span></div>
-          <div class="r"><span>Countries served</span><span>150+</span></div>
-        </div>
-      </div>
-      <canvas id="globeC" class="fadeUp d2"></canvas>
-    </div>
-  </section>
-
-  <section class="scene" id="sc6" data-x="-2650" data-y="-2050" data-z="-15600" data-ry="9" data-rx="0">
-    <div style="width:min(1080px,90vw)">
-      <div class="eyebrow kin" data-t="THE PORTFOLIO"></div>
-      <h2 class="htitle kin" data-t="Pick a star."></h2>
-    </div>
-    <div id="prwrap" style="margin-top:26px">
-      <div id="prlist"></div>
-      <div id="prpanel" class="fadeUp d2">
-        <img id="prImg" src="img/prod_doctor.jpg" alt="">
-        <div id="prName">—</div>
-        <div id="prTag">—</div>
-        <div id="prDesc">—</div>
-        <div id="prFacts"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="scene" id="scG" data-x="0" data-y="-2050" data-z="-15600" data-ry="7" data-rx="0">
-    <div id="galwrap">
-      <div class="eyebrow kin" data-t="ONE ROOF, EVERY NEED"></div>
-      <h2 class="htitle kin" data-t="Beyond the glove."></h2>
-      <div id="galGrid">
-        <div class="ph pop" style="transition-delay:.1s"><img src="img/ppe_mask.jpg" data-fact="3.6 billion face masks a year — medical & KN95 grades."><div class="cap">Masks</div></div>
-        <div class="ph pop" style="transition-delay:.2s"><img src="img/ppe_shield.jpg" data-fact="Face shields complete the isolation envelope."><div class="cap">Face shields</div></div>
-        <div class="ph pop" style="transition-delay:.3s"><img src="img/ppe_gown.jpg" data-fact="SafeDon™ CPE & SMS gowns — sterile options available."><div class="cap">Isolation gowns</div></div>
-        <div class="ph pop" style="transition-delay:.4s"><img src="img/reh_wheelchair.jpg" data-fact="Rehab & mobility lines ship to clinical and home users alike."><div class="cap">Wheelchairs</div></div>
-        <div class="ph pop" style="transition-delay:.5s"><img src="img/reh_scooter.jpg" data-fact="Mobility scooters — one of the widest rehab portfolios in the industry."><div class="cap">Mobility scooters</div></div>
-        <div class="ph pop" style="transition-delay:.6s"><img src="img/care_nurse.jpg" data-fact="Care products used by hospitals and homes alike."><div class="cap">Home care</div></div>
-        <div class="ph pop" style="transition-delay:.7s"><img src="img/ther_cold.jpg" data-fact="Instant cold packs — activation by squeeze, no freezer needed."><div class="cap">Instant cold packs</div></div>
-        <div class="ph pop" style="transition-delay:.8s"><img src="img/ther_compress.jpg" data-fact="1.5 billion hot & cold therapy pieces a year."><div class="cap">Cold & hot compress</div></div>
-      </div>
-      <p class="sub fadeUp d5" style="margin:22px auto 0;text-align:center">Masks · shields · gowns · wheelchairs · mobility · therapy — every line a category leader. <span class="cy">Tap a photo for the story.</span></p>
-    </div>
-  </section>
-
-  <section class="scene" id="sc7" data-x="2650" data-y="-2050" data-z="-15600" data-ry="-7" data-rx="0">
-    <div id="capwrap">
-      <div class="eyebrow kin" data-t="BEYOND GLOVES"></div>
-      <h2 class="htitle kin" data-t="Four more engines."></h2>
-      <div id="chartCard"><canvas id="capC"></canvas></div>
-      <p class="sub fadeUp d3" style="margin-top:18px">Annual output across the wider healthcare &amp; care-giving portfolio — each line a category where INTCO ranks among the world's largest producers.</p>
-    </div>
-  </section>
-
-  <section class="scene" id="scC" data-x="2650" data-y="-4100" data-z="-19500" data-ry="-7" data-rx="0">
-    <div id="certwrap">
-      <div class="eyebrow kin" data-t="AUDITED &amp; TRUSTED"></div>
-      <h2 class="htitle kin" data-t="Papers that travel."></h2>
-      <p class="sub" style="margin:16px auto 0">Social compliance &amp; quality audits accepted by the world's largest retailers and healthcare groups.</p>
-      <div id="certRow">
-        <img class="pop" style="transition-delay:.15s" src="img/cert_bsci.jpg" alt="BSCI">
-        <img class="pop" style="transition-delay:.3s" src="img/cert_wrap.jpg" alt="WRAP">
-        <img class="pop" style="transition-delay:.45s" src="img/cert_ecovadis.jpg" alt="EcoVadis">
-        <img class="pop" style="transition-delay:.6s" src="img/cert_a.jpg" alt="Grade A">
-        <img class="pop" style="transition-delay:.75s" src="img/cert_bbb.jpg" alt="BBB">
-      </div>
-      <div id="badges" style="justify-content:center">
-        <div class="badge fadeUp d4">CE · FDA · ISO 13485</div>
-        <div class="badge fadeUp d5">EN 455 · EN 374 · ASTM</div>
-        <div class="badge fadeUp d6">ECOVADIS · SEP 2025</div>
-      </div>
-    </div>
-  </section>
-
-  <section class="scene" id="sc8" data-x="0" data-y="-4100" data-z="-23400" data-ry="0" data-rx="0">
-    <canvas id="pcEnd"></canvas>
-    <div class="cwrap">
-      <div class="eyebrow kin" data-t="INTCO MEDICAL · caring for your health"></div>
-      <h1 class="htitle kin" data-t="Let's protect what matters."></h1>
-      <div id="contact" class="fadeUp d3">
-        <div><b>Nicole Gan</b> · Account Manager</div>
-        <div>nicolegan@intco.com</div>
-        <div>INTCO Medical · SZSE 300677</div>
-      </div>
-    </div>
-  </section>
-
-</div></div>
-
-<div id="whiteout"></div>
-<canvas id="grain"></canvas>
-<div id="vignette"></div>
+<canvas id="gl"></canvas>
 <div id="cursor"></div>
-<div id="prog"></div>
-<div id="dots"></div>
+<div id="load"><span>OPENING PRESENTATION</span><div class="bar"><i id="loadBar"></i></div></div>
 <div id="notes"></div>
 <button id="sndBtn" title="Sound on/off">♪</button>
 <div id="toast"></div>
 <canvas id="confetti"></canvas>
-<div id="hint">← → NAVIGATE · CLICK PHOTOS &amp; GOLD DOTS · ♪ SOUND · F FULLSCREEN · N NOTES</div>
-
+<div id="dots"></div>
+<div id="hint">← → NAVIGATE · CLICK PHOTOS &amp; GOLD DOTS · DRAG THE GLOBE · ♪ SOUND · N NOTES · F FULLSCREEN</div>
+<script src="vendor/three.min.js"></script>
 <script>
-/* ================= borrowed easing lib (Lemo-Opuscar core/lib.js, MIT) ================= */
-const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
-const lerp=(a,b,t)=>a+(b-a)*t;
-const seg=(t,a,b)=>clamp((t-a)/(b-a));
-const eio=t=>{t=clamp(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2};
-const eo=t=>1-Math.pow(1-clamp(t),3);
-const back=(t,s=1.8)=>{t=clamp(t)-1;return 1+t*t*((s+1)*t+s)};
-const spring=(t,k=7,z=.35)=>{t=Math.max(0,t);return 1-Math.exp(-z*k*t)*Math.cos(k*Math.sqrt(1-z*z)*t*1.6)};
-function mulberry(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+(function(){
+'use strict';
+window.__V='v6-2';window.__INST=(window.__INST||0)+1;
+const INST=window.__INST;
+/* ============================================================ utils */
 const TAU=Math.PI*2;
-
-/* ================= deck core (CSS-3D camera, impress.js technique) ================= */
-const scenes=[...document.querySelectorAll('.scene')].map(el=>({
-  el,x:+el.dataset.x,y:+el.dataset.y,z:+el.dataset.z,ry:+el.dataset.ry,rx:+el.dataset.rx,
-  canvas:null,inited:false,anim:null
-}));
-scenes.forEach(s=>{
-  s.el.style.transform=`translate3d(${s.x}px,${s.y}px,${s.z}px) rotateY(${s.ry}deg) rotateX(${s.rx}deg)`;
-  s.el.querySelectorAll('.kin').forEach(k=>{
-    k.innerHTML=[...k.dataset.t].map((c,i)=>
-      `<span style="transition-delay:${i*38+80}ms">${c===' '?'&nbsp;':c}</span>`).join('');
-  });
-});
-const stage=document.getElementById('stage');
-const cam={x:scenes[0].x,y:scenes[0].y,z:scenes[0].z,ry:scenes[0].ry,rx:scenes[0].rx};
-let cur=0, flying=false, ft=0, fdur=1500, from={...cam}, to={...cam};
-const mx={x:0,y:0};
-
-function applyCam(){
-  const px=mx.x*14, py=mx.y*10;
-  stage.style.transform=
-    `rotateX(${-cam.rx+py}deg) rotateY(${-cam.ry+px}deg) translate3d(${-cam.x}px,${-cam.y}px,${-cam.z}px)`;
-}
-function goTo(i,cb){
-  if(flying||i===cur||i<0||i>=scenes.length)return;
-  SND.whoosh();
-  const prev=scenes[cur];
-  if(cur===0&&!torn){torn=true;tearSlide();}
-  from={...cam}; to={...scenes[i]}; ft=0; flying=true;
-  scenes.forEach((s,j)=>{s.el.classList.toggle('near',Math.abs(j-i)<=1||Math.abs(j-cur)<=1)});
-  scenes[i].el.classList.add('live');
-  document.querySelectorAll('#dots i').forEach((d,j)=>d.classList.toggle('on',j===i));
-  document.getElementById('prog').style.width=((i+1)/scenes.length*100)+'%';
-  setTimeout(()=>enterScene(i),fdur*.55);
-  setTimeout(()=>{ scenes[cur].el.classList.remove('live'); scenes[cur].el.classList.remove('on');
-    if(scenes[cur].stop)scenes[cur].stop();
-    cur=i; flying=false; applyCam(); if(cb)cb(); },fdur);
-}
-let torn=false;
-function tearSlide(){
-  const sc0=scenes[0];
-  sc0.el.classList.add('torn');
-  sc0.el.querySelectorAll('.tile b').forEach((b,i)=>{
-    const r=mulberry(i*77+3);
-    const dx=(r()-.5)*2600, dy=(r()-.5)*1800, dz=-(400+r()*1600), rr=(r()-.5)*220;
-    setTimeout(()=>{b.style.transform=`translate3d(${dx}px,${dy}px,${dz}px) rotateX(${rr}deg) rotateY(${rr*1.4}deg)`;
-      b.style.opacity=0;},i*45);
-  });
-  document.getElementById('whiteout').style.opacity=0;
-}
-function enterScene(i){
-  const s=scenes[i];
-  s.el.classList.add('on');
-  SND.chime();
-  if(!s.inited){s.inited=true;if(BOOT[i])BOOT[i](s);}
-  if(s.start)s.start();
-}
-scenes[0].el.classList.add('live');
-applyCam();
-
-/* navigation */
-const dots=document.getElementById('dots');
-scenes.forEach((_,i)=>{const d=document.createElement('i');d.onclick=()=>goTo(i);dots.appendChild(d)});
-dots.children[0].classList.add('on');
-addEventListener('keydown',e=>{
-  if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' ')goTo(cur+1);
-  else if(e.key==='ArrowLeft'||e.key==='PageUp')goTo(cur-1);
-  else if(e.key==='Home')goTo(0); else if(e.key==='End')goTo(scenes.length-1);
-  else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}
-  else if(e.key==='n'||e.key==='N'){const n=document.getElementById('notes');
-    n.style.display=n.style.display==='block'?'none':'block';n.innerHTML=NOTES[cur];}
-});
-let wheelLock=0;
-addEventListener('wheel',e=>{const now=Date.now();
-  if(now-wheelLock<1300)return; if(Math.abs(e.deltaY)<18)return;
-  wheelLock=now; goTo(cur+(e.deltaY>0?1:-1));},{passive:true});
-/* touch: swipe + tap-side navigation */
-let tx=0,ty=0,tt0=0;
-addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;tt0=Date.now();},{passive:true});
-addEventListener('touchend',e=>{
-  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
-  if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.3){goTo(cur+(dx<0?1:-1));return}
-  if(Date.now()-tt0<350&&Math.abs(dx)<14&&Math.abs(dy)<14){
-    const t=e.target;
-    if(t.closest&&t.closest('canvas,.chip,.node,#dots i,#notes,.ph,.egg,#sndBtn,#toast'))return;
-    goTo(cur+(e.changedTouches[0].clientX>innerWidth/2?1:-1));
-  }
-},{passive:true});
-if('ontouchstart' in window){
-  document.getElementById('hint').textContent='SWIPE / TAP SIDE = NAVIGATE · DRAG GLOBE';
-  document.body.style.cursor='auto';
-  document.getElementById('cursor').style.display='none';
-}
-let hotPrev=false;
-addEventListener('mousemove',e=>{mx.x=e.clientX/innerWidth-.5;mx.y=e.clientY/innerHeight-.5;
-  const c=document.getElementById('cursor');c.style.left=e.clientX+'px';c.style.top=e.clientY+'px';
-  const hot=!!e.target.closest('.chip,.node,canvas,#dots i,.egg,.ph,#sndBtn');
-  c.classList.toggle('hot',hot);
-  if(hot&&!hotPrev)SND.tick(2100);hotPrev=hot;});
-
-const NOTES=[
- '<b>1/12</b> 开场。念平一点，让这页无聊——观众此刻的轻视，是后面每一秒的燃料。',
- '<b>2/12</b> 穿过被撕碎的白页，粒子聚成 INTCO。页面右上有个金色小点，点它。',
- '<b>3/12</b> 数字全部来自官方 2025.11 PPT：87bn 年产能、400+ 产线、99.9% 良率。',
- '<b>4/12</b> 时间轴可点击、自动轮播：1993 创立 → 2017 上市 → 2019 越南 → 2020 安庆。',
- '<b>5/12</b> 四大优势 + 99.9% 仪表盘。声音开了的话，翻页有呼啸声。',
- '<b>6/12</b> 新页：真实工厂照片墙，每张照片都能点开看讲解。',
- '<b>7/12</b> 3D 地球可拖拽，总部淄博金点，航线脉冲流动。',
- '<b>8/12</b> 产品详情页带实拍图，点左侧列表切换六条产品线。',
- '<b>9/12</b> 新页：产品全景画廊（口罩/面屏/隔离衣/轮椅/冷热敷），点照片有讲解+彩带。',
- '<b>10/12</b> 柱状图长完会"跳出来"。四大品类都是全球头部产能。',
- '<b>11/12</b> 认证墙：BSCI / WRAP / EcoVadis 实拍徽章，配 CE·FDA 文案。',
- '<b>12/12</b> 收尾 PROTECTS + 联系方式。每页都藏了一颗金色彩蛋点，找齐 11 颗有惊喜 :)'
-];
-
-/* ================= background sky (always-on) ================= */
-const sky=document.getElementById('sky'),skx=sky.getContext('2d');
-let stars=[],neb=[];
-function initSky(){
-  sky.width=innerWidth;sky.height=innerHeight;
-  const r=mulberry(42);stars=[];
-  for(let i=0;i<260;i++)stars.push({x:r()*sky.width,y:r()*sky.height,z:r(),tw:r()*TAU});
-  neb=[{x:.2,y:.3,r:.5,c:'rgba(30,80,140,'},{x:.8,y:.7,r:.6,c:'rgba(90,40,110,'},{x:.55,y:.15,r:.4,c:'rgba(20,90,110,'}];
-}
-function drawSky(t){
-  skx.fillStyle='#06080f';skx.fillRect(0,0,sky.width,sky.height);
-  neb.forEach((n,i)=>{const g=skx.createRadialGradient(n.x*sky.width,n.y*sky.height,0,n.x*sky.width,n.y*sky.height,n.r*sky.width);
-    g.addColorStop(0,n.c+(0.05+0.03*Math.sin(t*.0004+i))+')');g.addColorStop(1,'rgba(0,0,0,0)');
-    skx.fillStyle=g;skx.fillRect(0,0,sky.width,sky.height);});
-  const drift=(t*.008)%sky.width;
-  stars.forEach(s=>{
-    const a=.25+.55*s.z*(0.6+0.4*Math.sin(t*.001+s.tw));
-    skx.fillStyle=`rgba(200,220,255,${a})`;
-    const sx=(s.x+drift*s.z*.3)%sky.width;
-    skx.fillRect(sx,s.y,s.z>.85?2:1,s.z>.85?2:1);
-  });
-}
-initSky();addEventListener('resize',()=>{initSky();scenes.forEach(s=>{if(s.inited&&s.resize)s.resize()})});
-
-/* film grain */
-const grain=document.getElementById('grain'),gx=grain.getContext('2d');
-grain.width=160;grain.height=90;
-let gf=0;
-function drawGrain(t){
-  if(++gf%2)return;
-  const r=mulberry(gf*13+7);
-  const img=gx.createImageData(160,90);
-  for(let i=0;i<img.data.length;i+=4){const v=r()*255;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=40}
-  gx.putImageData(img,0,0);
-}
-
-/* ================= helpers ================= */
-function countUp(el,to,dec,dur=1600){
-  const st=performance.now();
-  (function step(n){const p=eio((n-st)/dur);const v=to*p;
-    el.textContent=dec?v.toFixed(dec):Math.round(v).toLocaleString('en-US');
-    if(p<1)requestAnimationFrame(step);else el.textContent=dec?to.toFixed(dec):to.toLocaleString('en-US');
-  })(st);
-}
-function makeTextParticles(canvas,text,opts={}){
-  const ctx=canvas.getContext('2d');
-  const off=document.createElement('canvas');const octx=off.getContext('2d');
-  const pts=[];let W=0,H=0;
-  function build(){
-    W=canvas.width;H=canvas.height;off.width=W;off.height=H;
-    octx.clearRect(0,0,W,H);
-    octx.fillStyle='#fff';
-    octx.font=`900 ${Math.min(W/(text.length*1.05),H*.5)}px Arial`;
-    octx.textAlign='center';octx.textBaseline='middle';
-    octx.fillText(text,W/2,H*.42);
-    const d=octx.getImageData(0,0,W,H).data;pts.length=0;
-    const step=opts.step||6;
-    for(let y=0;y<H;y+=step)for(let x=0;x<W;x+=step)
-      if(d[(y*W+x)*4+3]>128)pts.push({tx:x,ty:y});
-    const r=mulberry(opts.seed||9);
-    pts.forEach(p=>{p.x=r()*W;p.y=r()*H;p.z=(r()-.5)*300;p.sp=.4+r()*.4;p.ph=r()*TAU});
-  }
-  build();
-  return {ctx,pts,W,H,build};
-}
-function runParticles(P,t,progress,color,glow){
-  const c=P.ctx;c.clearRect(0,0,P.W,P.H);
-  const r=mulberry(5);
-  P.pts.forEach(p=>{
-    const d=P.pts.length;
-    const e=eio(clamp(progress*1.15-p.sp*.15));
-    const x=lerp(p.x,p.tx,e),y=lerp(p.y,p.ty,e);
-    const wob=(1-e)*Math.sin(t*.002+p.ph)*30;
-    const size=e>0.9?1.7:1.3;
-    c.fillStyle=color;c.globalAlpha=.3+.6*e;
-    c.beginPath();c.arc(x+wob,y+wob*.6,size,0,TAU);c.fill();
-  });
-  c.globalAlpha=1;
-}
-
-/* ================= v5: synthesized sound (WebAudio, zero audio files) ================= */
+const clamp=v=>Math.min(1,Math.max(0,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const eOut=t=>1-Math.pow(1-t,3);
+const eInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const eBack=t=>{const c=1.9;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
+function rng(seed){let s=seed>>>0;return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+/* ============================================================ sound (WebAudio synth, no files) */
 const SND=(()=>{
   let ac=null,master=null,on=false,pad=null;
   function ensure(){if(ac)return;
@@ -646,7 +94,7 @@ const SND=(()=>{
     const g=ac.createGain();g.gain.setValueAtTime(0,t);
     g.gain.linearRampToValueAtTime(.32,t+.15);g.gain.linearRampToValueAtTime(0,t+1.05);
     src.connect(f);f.connect(g);g.connect(master);src.start(t);src.stop(t+1.1);}
-  function tick(fr=2000){if(!on)return;ensure();const t=ac.currentTime;
+  function tick(fr){if(!on)return;ensure();fr=fr||2000;const t=ac.currentTime;
     const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=fr;
     g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.0001,t+.09);
     o.connect(g);g.connect(master);o.start(t);o.stop(t+.1);}
@@ -676,13 +124,12 @@ const SND=(()=>{
       const p=pad;setTimeout(()=>{try{p.os.forEach(o=>o.stop());p.lfo.stop();}catch(e){}},600);pad=null;}
     return on;}
   return{whoosh,tick,chime,pop,toggle,isOn:()=>on};})();
-
-/* ================= v5: confetti ================= */
+/* ============================================================ HUD: confetti + toast */
 const conf=document.getElementById('confetti'),cfx=conf.getContext('2d');
 let confP=[],confRun=false;
 function resizeConf(){conf.width=innerWidth;conf.height=innerHeight}
 resizeConf();addEventListener('resize',resizeConf);
-function burst(x,y,n=80){const cols=['#ffc857','#3fd9ff','#ff7ab8','#7c9bff','#ffffff'];
+function burst(x,y,n){n=n||80;const cols=['#ffc857','#3fd9ff','#ff7ab8','#7c9bff','#ffffff'];
   for(let i=0;i<n;i++)confP.push({x,y,vx:(Math.random()-.5)*15,vy:-Math.random()*13-3,
     g:.34,s:3+Math.random()*4,c:cols[i%5],r:Math.random()*TAU,vr:(Math.random()-.5)*.3,life:1});
   if(!confRun){confRun=true;confLoop();}}
@@ -693,285 +140,734 @@ function confLoop(){cfx.clearRect(0,0,conf.width,conf.height);
     cfx.fillStyle=p.c;cfx.fillRect(-p.s/2,-p.s/2,p.s,p.s*.62);cfx.restore();});
   if(confP.length)requestAnimationFrame(confLoop);
   else{confRun=false;cfx.clearRect(0,0,conf.width,conf.height);}}
-
-/* ================= v5: toast + easter eggs ================= */
 let toastTimer=null;
 function toast(html){const t=document.getElementById('toast');t.innerHTML=html;
   t.classList.add('show');SND.tick(1350);
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),4400);}
-const EGG_MSG={
-  1:'Every particle is drawn in code — no generated images anywhere in this deck.',
-  2:'87bn pieces a year ≈ about 11 gloves for every person on Earth.',
-  3:'1993: one production line in Zibo. Today: 10+ bases worldwide.',
-  4:'The gauge is live SVG math — and 99.9% is the real pass rate.',
-  5:'Every photo on this page is an INTCO real plant — no stock images.',
-  6:'Drag it harder — it has momentum, just like the company.',
-  7:'Biodegradable Syntex™ nitrile: 45 days → 6.16% mass breakdown.',
-  8:'That panda ice pack is real — 1.5bn therapy pieces a year.',
-  9:'The neon line just left the slide. Pure canvas, zero video.',
-  10:'EcoVadis renewed September 2025 — auditors keep coming back.',
-  11:'You found the last egg. Tell Nicole — she owes you a coffee ☕'};
-const EGG_POS={1:[86,20],2:[84,82],3:[80,88],4:[69,88],5:[87,14],6:[84,86],7:[87,10],8:[88,88],9:[87,16],10:[80,88],11:[86,14]};
-scenes.forEach((s,i)=>{
-  const p=EGG_POS[i];if(!p)return;
-  const d=document.createElement('div');d.className='egg';d.style.left=p[0]+'%';d.style.top=p[1]+'%';
-  d.innerHTML='<i></i>';s.el.appendChild(d);
-});
-document.addEventListener('click',e=>{
-  const eg=e.target.closest('.egg');
-  if(eg){const r=eg.getBoundingClientRect();burst(r.left+13,r.top+13,90);SND.pop();
-    const si=scenes.findIndex(s=>s.el.contains(eg));
-    toast('<b>✦ Easter egg</b> — '+(EGG_MSG[si]||''));return;}
-  const ph=e.target.closest('.ph');
-  if(ph){const f=ph.querySelector('[data-fact]');
-    if(f){burst(e.clientX,e.clientY,60);SND.pop();toast('<b>✦ Did you know</b> — '+f.dataset.fact);}}
-});
-/* sound button + first-gesture auto-enable */
+const NOTES=[
+ '<b>1/12</b> 开场。念平一点，让这页无聊——观众此刻的轻视，是后面每一秒的燃料。再按一次 → 看它撕掉自己。',
+ '<b>2/12</b> 穿过碎片，粒子聚成 INTCO。这一屏的所有光点都是代码实时算的。',
+ '<b>3/12</b> 官方 2025.11 数据：87bn 年产能、400+ 产线、99.9% 良率、150+ 国家。',
+ '<b>4/12</b> 时间轴：1993 一条产线 → 2017 上市 → 2019 越南 → 2020 安庆 + 自备电厂。',
+ '<b>5/12</b> 四大优势 + 99.9% 仪表盘。整页都是 3D 几何体，镜头正在横移。',
+ '<b>6/12</b> 真实工厂照片墙——每张都是英科自己的产线，点照片有讲解。',
+ '<b>7/12</b> 3D 地球可以拖拽，总部淄博金点，航线脉冲流动。',
+ '<b>8/12</b> 产品详情在 3D 空间里换装，点产品照片切换六条产品线。',
+ '<b>9/12</b> 全品类画廊：口罩/面屏/隔离衣/轮椅/冷热敷，点照片有惊喜。',
+ '<b>10/12</b> 柱状图会以过冲回弹的方式“长”出来，四大品类全球头部产能。',
+ '<b>11/12</b> 认证墙：BSCI / WRAP / EcoVadis 实拍徽章，CE·FDA 文案在侧。',
+ '<b>12/12</b> 收尾 PROTECTS。每页都藏了一颗金色小球彩蛋，找齐 11 颗有惊喜 :)'];
+const EGG_MSG={0:'你刚穿过的那页白纸，是被撕成 12 块碎片飞过去的——每一块都是真的 3D 网格。',
+ 1:'每一个粒子都是代码实时计算的，整套演示没有一张 AI 生成图。',
+ 2:'87bn 只/年 ≈ 全地球每人每年 11 只手套。',
+ 3:'1993 年：淄博一条产线。今天：10+ 基地、400+ 产线。',
+ 4:'99.9% 是真实良率，仪表盘是实时重绘的 2D 画布贴到 3D 平面上。',
+ 5:'这页所有照片都是英科真实工厂，不是图库素材。',
+ 6:'用力拖它——有惯性，就像这家公司。',
+ 7:'可降解 Syntex™ 丁腈：45 天降解 6.16%。',
+ 8:'熊猫冰袋是真的——冷热敷年产 1.5 亿件。',
+ 9:'柱状图的过冲回弹是弹簧缓动，不是视频。',
+ 10:'EcoVadis 2025 年 9 月刚续期——审核方一直回头来。',
+ 11:'你找到了最后一颗彩蛋。告诉 Nicole，她欠你一杯咖啡 ☕'};
+/* ============================================================ three.js core */
+const canvas=document.getElementById('gl');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+renderer.setSize(innerWidth,innerHeight);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x04070d);
+scene.fog=new THREE.Fog(0x04070d,22,58);
+const camera=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,.1,500);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);});
+const RAY=[];           // raycast-able meshes
+const texLoader=new THREE.TextureLoader();
+/* ---- robust text plane: fixed world-height, width from aspect ---- */
+function makeText(txt,o){o=o||{};
+  const fs=64,weight=o.weight||800,font=(o.font||'Arial');
+  const cv=document.createElement('canvas'),cx=cv.getContext('2d');
+  cx.font=weight+' '+fs+'px '+font;
+  const ls=(o.letter||0)*fs;
+  let w=0;for(const ch of txt)w+=cx.measureText(ch).width+ls;
+  cv.width=Math.ceil(w+40);cv.height=Math.ceil(fs*1.6);
+  cx.font=weight+' '+fs+'px '+font;cx.textBaseline='middle';
+  cx.fillStyle=o.color||'#eaf2ff';
+  let x=20;
+  for(const ch of txt){cx.fillText(ch,x,cv.height/2);x+=cx.measureText(ch).width+ls;}
+  const tx=new THREE.CanvasTexture(cv);tx.anisotropy=4;tx.minFilter=THREE.LinearFilter;
+  tx.colorSpace=THREE.SRGBColorSpace;
+  const h=o.h||1.2,w2=h*cv.width/cv.height;
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w2,h),
+    new THREE.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,opacity:o.opacity!=null?o.opacity:1}));
+  mesh.userData.op=mesh.material.opacity;
+  return mesh;}
+/* sprite variant: always faces the camera (used for city labels on the globe) */
+function makeSprite(txt,o){o=o||{};
+  const fs=64,weight=o.weight||700,font=(o.font||'Arial');
+  const cv=document.createElement('canvas'),cx=cv.getContext('2d');
+  cx.font=weight+' '+fs+'px '+font;
+  let w=0;for(const ch of txt)w+=cx.measureText(ch).width+(o.letter||0)*fs;
+  cv.width=Math.ceil(w+40);cv.height=Math.ceil(fs*1.6);
+  cx.font=weight+' '+fs+'px '+font;cx.textBaseline='middle';
+  cx.fillStyle=o.color||'#eaf2ff';
+  let x=20;
+  for(const ch of txt){cx.fillText(ch,x,cv.height/2);x+=cx.measureText(ch).width+(o.letter||0)*fs;}
+  const tx=new THREE.CanvasTexture(cv);tx.minFilter=THREE.LinearFilter;tx.colorSpace=THREE.SRGBColorSpace;
+  const h=o.h||.8;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,transparent:true,depthWrite:false}));
+  sp.scale.set(h*cv.width/cv.height,h,1);
+  return sp;}
+/* ---- photo plane with caption ---- */
+function makePhoto(src,w,h,cap){
+  const g=new THREE.Group();
+  const back=new THREE.Mesh(new THREE.PlaneGeometry(w+.5,h+.5),
+    new THREE.MeshBasicMaterial({color:0x0a1220,transparent:true,opacity:0,depthWrite:false}));
+  const mat=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false});
+  const img=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
+  texLoader.load(src,t=>{t.anisotropy=4;t.minFilter=THREE.LinearFilter;t.colorSpace=THREE.SRGBColorSpace;
+    mat.map=t;mat.needsUpdate=true;
+    mat.opacity=img.userData.op!=null?img.userData.op:1;});
+  g.add(back);g.add(img);img.userData.op=1;img.userData.targetOp=1;
+  if(cap){const c=makeText(cap,{size:900,weight:600,h:.42,color:'#cfe0f5'});
+    c.position.set(-w/2+.1,-h/2-.45,0.01);c.material.opacity=0;c.userData.op=0;g.add(c);g.userData.cap=c;}
+  g.userData.img=img;
+  RAY.push(img);
+  return g;}
+/* ---- particles: converge to text ---- */
+function makeTextParticles(text,n,seed,color,size){
+  const cv=document.createElement('canvas');cv.width=1024;cv.height=300;
+  const cx=cv.getContext('2d');cx.font='900 200px Arial';cx.textBaseline='middle';
+  const tw=cx.measureText(text).width;cx.fillStyle='#fff';
+  cx.fillText(text,(1024-tw)/2,150);
+  const d=cx.getImageData(0,0,1024,300).data,pts=[];
+  const st=Math.max(2,Math.floor(3400/Math.max(n,1)*2));
+  for(let y=0;y<300;y+=3)for(let x=0;x<1024;x+=3)
+    if(d[(y*1024+x)*4+3]>128)pts.push([x,y]);
+  const R=rng(seed);const count=Math.min(n,pts.length);
+  const pos=new Float32Array(count*3),tgt=[],scat=[];
+  for(let i=0;i<count;i++){const p=pts[(R()*pts.length)|0];
+  const tx=(p[0]/1024-.5)*text.length*1.9,ty=-(p[1]/300-.5)*4.6;
+    tgt.push(tx,ty,0);
+    const a=R()*TAU,b=R()*TAU,r=8+R()*30;
+    scat.push(Math.cos(a)*Math.cos(b)*r,Math.sin(b)*r*1.6,(Math.sin(a)*Math.cos(b))*r);}
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const mat=new THREE.PointsMaterial({color:color,size:size||.055,transparent:true,opacity:.95,
+    blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});
+  const P=new THREE.Points(geo,mat);P.frustumCulled=false;
+  P.userData={tgt,scat,count,progress:0,seed:R};
+  return P;}
+function updateParticles(P,progress,time){
+  const u=P.userData,attr=P.geometry.attributes.position,a=attr.array;
+  for(let i=0;i<u.count;i++){
+    const w=Math.sin(time*.001+u.seed()*7+i)*.03;
+    a[i*3]=lerp(u.scat[i*3],u.tgt[i*3]+w,eOut(progress));
+    a[i*3+1]=lerp(u.scat[i*3+1],u.tgt[i*3+1]+w,eOut(progress));
+    a[i*3+2]=lerp(u.scat[i*3+2],u.tgt[i*3+2],eOut(progress));}
+  attr.needsUpdate=true;}
+/* ============================================================ WORLD LAYOUT
+   scenes spread along -Z with lateral sway; camera flies the route */
+const G=(x,y,z)=>new THREE.Vector3(x,y,z);
+const SCENES=[];
+function addScene(o){o.group=new THREE.Group();scene.add(o.group);
+  o.entered=false;o.stage=0;o.t0=0;SCENES.push(o);return o;}
+/* ---------- Scene 0 : the boring slide ---------- */
+const s0=addScene({anchor:G(0,0,6),look:G(0,0,-8),title:'The boring slide'});
+(function(){
+  const cv=document.createElement('canvas');cv.width=1280;cv.height=720;
+  const cx=cv.getContext('2d');
+  cx.fillStyle='#ffffff';cx.fillRect(0,0,1280,720);
+  cx.fillStyle='#111';cx.font='700 64px Georgia';cx.fillText('The Future of Protection',90,180);
+  cx.font='400 40px Georgia';cx.fillText('An Overview',90,240);
+  cx.font='400 30px Georgia';
+  ['Introduction','Benefits and challenges','Best practices','Next steps','Questions'].forEach((l,i)=>cx.fillText('•  '+l,110,320+i*52));
+  cx.font='400 22px Georgia';cx.fillStyle='#888';cx.fillText('Prepared by the Protection Task Force',90,660);
+  const tx=new THREE.CanvasTexture(cv);tx.anisotropy=4;
+  const page=new THREE.Mesh(new THREE.PlaneGeometry(12.8,7.2),
+    new THREE.MeshBasicMaterial({map:tx}));
+  page.position.set(0,0,-8);s0.group.add(page);s0.page=page;
+  /* red strike-through label (revealed on beat 0) */
+  const lbl=makeText('This slide is boring.',{h:.7,color:'#c33',weight:800});
+  lbl.position.set(0,-4.4,-7.9);lbl.material.opacity=0;lbl.userData.op=0;s0.group.add(lbl);s0.lbl=lbl;
+  /* 4x3 shards, hidden until tear */
+  s0.shards=[];
+  const R=rng(7);
+  for(let gy=0;gy<3;gy++)for(let gx=0;gx<4;gx++){
+    const t=tx.clone();t.needsUpdate=true;
+    t.repeat.set(1/4,1/3);t.offset.set(gx/4,1-(gy+1)/3);
+    const sh=new THREE.Mesh(new THREE.PlaneGeometry(12.8/4,7.2/3),
+      new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));
+    sh.position.set(-4.8+gx*3.2+1.6,2.4-gy*2.4-1.2,-8);
+    sh.userData={vx:(R()-.5)*10,vy:(R()-.7)*9,vz:14+R()*20,rx:(R()-.5)*7,ry:(R()-.5)*7};
+    sh.visible=false;s0.group.add(sh);s0.shards.push(sh);}
+  s0.tearT=0;
+  s0.update=(t,dt)=>{
+    const e=t-s0.t0;
+    if(s0.lbl.userData.op>0)s0.lbl.material.opacity=s0.lbl.userData.op;
+    if(s0.tearT>0){
+      const p=(t-s0.tearT)/1000;
+      s0.shards.forEach((sh,i)=>{if(!sh.visible)return;
+        const u=sh.userData;
+        sh.position.x+=u.vx*dt;p2(sh);
+        sh.position.y+=u.vy*dt;sh.position.z+=u.vz*dt*(0.4+p*.5);
+        sh.rotation.x+=u.rx*dt;sh.rotation.y+=u.ry*dt;
+        function p2(){}});}
+    page.visible=!s0.shards.some(s=>s.visible);};
+  s0.beats=[
+    ()=>{s0.lbl.userData.op=1;SND.tick(300);},
+    ()=>{s0.tearT=performance.now();s0.shards.forEach(s=>s.visible=true);SND.pop();
+      toast('<b>✦ It can fix itself.</b> — 整页白纸被撕成 12 块真 3D 碎片，镜头正穿过去');
+      burst(innerWidth/2,innerHeight/2,110);
+      setTimeout(()=>{if(SCENES[cur]===s0)goTo(1)},1900);}];
+})();
+/* ---------- Scene 1 : INTCO particles ---------- */
+const s1=addScene({anchor:G(0,1.2,-23),look:G(0,1.2,-34),title:'INTCO'});
+(function(){
+  const P=makeTextParticles('INTCO',3600,11,0x9fc6ff,.14);
+  P.position.set(0,1.2,-34);s1.group.add(P);s1.P=P;
+  const eb=makeText('INTELLIGENT PROTECTION · WORLDWIDE',{h:.4,color:'#3fd9ff',weight:600,letter:.3});
+  eb.position.set(0,-1.9,-34);eb.material.opacity=0;eb.userData.op=0;s1.group.add(eb);
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(6.2,3.8,-34);s1.group.add(egg);RAY.push(egg);egg.userData.egg=1;s1.egg=egg;
+  s1.update=(t)=>{
+    const e=t-s1.t0;
+    if(e>300){const p=clamp((e-300)/2600);updateParticles(P,p,t);}
+    eb.material.opacity=e>2800?clamp((e-2800)/900)*.9:0;
+    if(s1.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s1.beats=[()=>{eb.userData.op=.9;SND.chime();}];
+})();
+/* ---------- Scene 2 : the numbers ---------- */
+const s2=addScene({anchor:G(-4,1,-42),look:G(0,0,-52),title:'The numbers'});
+(function(){
+  const stats=[['87bn','Gloves per year'],['400+','Production lines'],['99.9%','Pass rate'],
+    ['150+','Countries served'],['15,000+','Customers'],['273','Patents & IPs']];
+  s2.items=[];
+  stats.forEach((st,i)=>{
+    const cv=document.createElement('canvas');cv.width=420;cv.height=300;
+    const cx=cv.getContext('2d');
+    cx.fillStyle='#ffc857';cx.font='800 108px Arial';cx.fillText(st[0],20,120);
+    cx.fillStyle='#aebcd2';cx.font='500 34px Arial';cx.fillText(st[1].toUpperCase(),22,220);
+    cx.fillStyle='rgba(120,150,190,.5)';cx.fillRect(20,260,300,2);
+    const tx=new THREE.CanvasTexture(cv);tx.minFilter=THREE.LinearFilter;tx.anisotropy=4;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(4.4,3.14),
+      new THREE.MeshBasicMaterial({map:tx,transparent:true,opacity:0,depthWrite:false}));
+    m.userData.op=0;m.userData.d=i*260;
+    m.position.set(-7.5+(i%3)*7.5,2.1-Math.floor(i/3)*4.2,-52);
+    s2.group.add(m);s2.items.push(m);});
+  const b1=makeText('#1 IN CHINA · #2 SYNTHETIC GLOVE MAKER WORLDWIDE',{h:.42,color:'#ffc857',weight:800});
+  b1.position.set(0,-5.6,-52);b1.material.opacity=0;b1.userData.op=0;s2.group.add(b1);
+  const b2=makeText('FORBES GLOBAL 2000 · SZSE 300677',{h:.34,color:'#8fa2bb',weight:600});
+  b2.position.set(0,-6.4,-52);b2.material.opacity=0;b2.userData.op=0;s2.group.add(b2);
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(9.6,4.6,-51);s2.group.add(egg);RAY.push(egg);egg.userData.egg=2;s2.egg=egg;
+  s2.update=(t)=>{
+    const e=t-s2.t0;
+    s2.items.forEach(m=>{if(e>m.userData.d)m.material.opacity=clamp((e-m.userData.d)/800)});
+    if(e>2200)b1.material.opacity=clamp((e-2200)/800);
+    if(e>2700)b2.material.opacity=clamp((e-2700)/800);
+    if(s2.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s2.beats=[];
+})();
+/* ---------- Scene 3 : timeline ---------- */
+const s3=addScene({anchor:G(6,-3,-68),look:G(0,0,-78),title:'Timeline'});
+(function(){
+  const years=[['1993','Founded in Zibo'],['2009','Zibo base II'],['2017','SZSE 300677 IPO'],
+    ['2019','Vietnam base'],['2020','Anqing + CHP power'],['2022','Smart Tech Park'],['2025','Global #2']];
+  s3.nodes=[];s3.hl=-1;
+  years.forEach((y,i)=>{
+    const x=-8.4+i*2.8;
+    const dot=new THREE.Mesh(new THREE.SphereGeometry(.16,12,12),
+      new THREE.MeshBasicMaterial({color:0x3fd9ff,transparent:true,opacity:0}));
+    dot.position.set(x,-.6,-78+Math.sin(i)*0.3);s3.group.add(dot);
+    const lb=makeText(y[0],{h:.62,color:'#eaf2ff',weight:800});
+    lb.position.set(x,.5,-78);lb.material.opacity=0;s3.group.add(lb);
+    const ds=makeText(y[1],{h:.3,color:'#8fa2bb',weight:500});
+    ds.position.set(x,-1.5,-78);ds.material.opacity=0;s3.group.add(ds);
+    s3.nodes.push({dot,lb,ds});});
+  const road=new THREE.Mesh(new THREE.PlaneGeometry(24,.12),
+    new THREE.MeshBasicMaterial({color:0x2a4a70,transparent:true,opacity:0}));
+  road.position.set(0,-.6,-78);s3.group.add(road);s3.road=road;
+  const t1=makeText('THREE DECADES, ONE ROAD',{h:.7,color:'#eaf2ff',weight:300});
+  t1.position.set(0,2.6,-78);s3.group.add(t1);
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(10.4,2,-77.5);s3.group.add(egg);RAY.push(egg);egg.userData.egg=3;s3.egg=egg;
+  s3.update=(t)=>{
+    const e=t-s3.t0;
+    road.material.opacity=clamp(e/900)*.85;
+    s3.nodes.forEach((n,i)=>{const p=clamp((e-200-i*180)/600);
+      n.dot.material.opacity=p;n.lb.material.opacity=p;n.ds.material.opacity=p*.9;
+      n.lb.position.y=.5+eOut(p)*.3;});
+    if(s3.hl>=0){const i=Math.floor(t/900)%s3.nodes.length;
+      s3.nodes.forEach((n,j)=>{n.dot.material.color.set(j===i?0xffc857:0x3fd9ff);
+        n.dot.scale.setScalar(j===i?1.8:1);});}
+    if(s3.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s3.beats=[()=>{s3.hl=0;SND.chime();}];
+})();
+/* ---------- Scene 4 : why + gauge ---------- */
+const s4=addScene({anchor:G(0,4,161),look:G(0,0,148),title:'Why INTCO'});
+(function(){
+  const whys=[['Vertical integration','Raw material chemistry to finished goods — all in-house.'],
+    ['Scale economics','87bn pieces a year: the cost curve no rival can follow.'],
+    ['Certified quality','CE · FDA · ISO 13485 · EN 455 · EN 374 · ASTM.'],
+    ['Sustainability','Biodegradable nitrile; on-site CHP; EcoVadis-rated.']];
+  s4.cards=[];
+  whys.forEach((w,i)=>{
+    const h1=makeText(w[0],{h:.52,color:'#eaf2ff',weight:800});
+    h1.position.set(-7,5.7-i*2.3,148);s4.group.add(h1);
+    const h2=makeText(w[1],{h:.3,color:'#8fa2bb',weight:500});
+    h2.position.set(-7,5.05-i*2.3,148);s4.group.add(h2);
+    s4.cards.push([h1,h2]);});
+  s4.gaugeP=0;
+  const gv=document.createElement('canvas');gv.width=340;gv.height=400;
+  const gvT=new THREE.CanvasTexture(gv);
+  const gauge=new THREE.Mesh(new THREE.PlaneGeometry(3.9,4.6),new THREE.MeshBasicMaterial({map:gvT,transparent:true,depthWrite:false}));
+  gauge.position.set(7.2,0,148);s4.group.add(gauge);
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(10.8,2.6,148);s4.group.add(egg);RAY.push(egg);egg.userData.egg=4;s4.egg=egg;
+  function drawGauge(p){const cx=gv.getContext('2d');cx.clearRect(0,0,340,400);
+    cx.strokeStyle='rgba(120,150,190,.25)';cx.lineWidth=16;
+    cx.beginPath();cx.arc(170,180,120,Math.PI*.75,Math.PI*2.25);cx.stroke();
+    const grd=cx.createLinearGradient(60,80,290,290);
+    grd.addColorStop(0,'#3fd9ff');grd.addColorStop(1,'#ffc857');
+    cx.strokeStyle=grd;cx.beginPath();
+    cx.arc(170,180,120,Math.PI*.75,Math.PI*.75+Math.PI*1.5*p);cx.stroke();
+    cx.fillStyle='#ffc857';cx.font='800 66px Arial';cx.textAlign='center';
+    cx.fillText((p*99.9).toFixed(1)+'%',170,200);
+    cx.fillStyle='#8fa2bb';cx.font='500 24px Arial';cx.fillText('PASS RATE',170,250);
+    cx.fillStyle='#eaf2ff';cx.font='700 30px Arial';cx.fillText('QUALITY',170,340);
+    gvT.needsUpdate=true;}
+  drawGauge(0);
+  s4.update=(t)=>{
+    const e=t-s4.t0;
+    s4.cards.forEach((c,i)=>{const p=clamp((e-200-i*220)/700);
+      c[0].material.opacity=p;c[1].material.opacity=p*.85;
+      c[0].position.x=-7+(1-eOut(p))*1.6;});
+    if(s4.stage>=1){s4.gaugeP=clamp((e-1200)/1600);drawGauge(eOut(s4.gaugeP));}
+    if(s4.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s4.beats=[()=>{s4.stage=1;SND.chime();}];
+})();
+/* ---------- Scene 5 : factories ---------- */
+const s5=addScene({anchor:G(-6,-3,230),look:G(0,0,218),title:'Factories'});
+(function(){
+  const cells=[
+    ['img/fac_line.jpg',5.4,3,'Glove dipping line · live','A glove dipping line runs continuously — formers, bath, oven cure, stripping. Never stops.'],
+    ['img/fac_aerial.jpg',3.4,2.28,'Zibo industrial park','The Zibo industrial park anchors the glove manufacturing backbone.'],
+    ['img/fac_dip.jpg',3.4,2.28,'Dipping formers','Ceramic formers are washed, coated and chained through the dip tanks in endless loops.'],
+    ['img/fac_chp.jpg',3.4,2.28,'CHP · on-site power','Combined heat & power on site — vertical integration down to energy.'],
+    ['img/fac_machine.jpg',3.4,2.28,'Automated lines','400+ production lines across 10+ bases, running 24/7.']];
+  s5.phs=[];
+  cells.forEach((c,i)=>{
+    const g=makePhoto(c[0],c[1],c[2],c[3]);
+    if(i===0)g.position.set(-3.6,.7,218);
+    else{const k=i-1;g.position.set(1.6+ (k%2)*3.6,1.7-Math.floor(k/2)*2.6,218);}
+    g.userData.img.userData.fact=c[4];
+    s5.group.add(g);s5.phs.push(g);});
+  const facts=[['10+','Bases'],['400+','Lines'],['87bn','Gloves/yr'],['24/7','Operation']];
+  s5.facts=facts.map((f,i)=>{
+    const b=makeText(f[0],{h:.6,color:'#ffc857',weight:800});
+    b.position.set(-9+i*4.6,-3.6,218);b.material.opacity=0;b.userData.op=0;s5.group.add(b);
+    const l=makeText(f[1],{h:.26,color:'#8fa2bb',weight:500});
+    l.position.set(-9+i*4.6,-4.15,218);l.material.opacity=0;l.userData.op=0;s5.group.add(l);
+    return [b,l];});
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(8.4,3.2,218);s5.group.add(egg);RAY.push(egg);egg.userData.egg=5;s5.egg=egg;
+  s5.update=(t)=>{
+    const e=t-s5.t0;
+    s5.phs.forEach((g,i)=>{const p=clamp((e-150-i*160)/700);
+      g.userData.img.material.opacity=p;g.scale.setScalar(.85+.15*eOut(p));
+      if(g.userData.cap)g.userData.cap.material.opacity=p*.9;});
+    s5.facts.forEach((f,i)=>{const p=clamp((e-1300-i*140)/600);
+      f[0].material.opacity=p;f[1].material.opacity=p*.8;});
+    if(s5.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s5.beats=[];
+})();
+/* ---------- Scene 6 : globe ---------- */
+const s6=addScene({anchor:G(13,4,301),look:G(0,0,288),title:'The world'});
+(function(){
+  const R=11;
+  const CITIES=[{n:'Zibo HQ',la:36.8,lo:118.0,hq:1},{n:'Qingzhou',la:36.7,lo:118.5},{n:'Anqing',la:30.5,lo:117.1},
+    {n:'Huaibei',la:33.9,lo:116.8},{n:'Jiangxi',la:28.7,lo:115.9},{n:'Vietnam',la:10.8,lo:106.7},
+    {n:'Essen',la:51.5,lo:7.0},{n:'Toronto',la:43.7,lo:-79.4},{n:'Tokyo',la:35.7,lo:139.7},{n:'Kuala Lumpur',la:3.1,lo:101.7}];
+  const ARCS=[[0,6],[0,7],[0,8],[0,9],[0,1],[0,2]];
+  const lat2v=(la,lo,r)=>{const a=(90-la)*Math.PI/180,b=(lo+180)*Math.PI/180;
+    return new THREE.Vector3(-r*Math.sin(a)*Math.cos(b),r*Math.cos(a),r*Math.sin(a)*Math.sin(b));};
+  const N=1400,pos=new Float32Array(N*3),col=new Float32Array(N*3);
+  const rn=rng(31);
+  for(let i=0;i<N;i++){const u=rn()*2-1,ph=rn()*TAU,r=R*(0.995+rn()*.01);
+    const s=Math.sqrt(1-u*u);
+    pos[i*3]=r*s*Math.cos(ph);pos[i*3+1]=r*u;pos[i*3+2]=r*s*Math.sin(ph);
+    col[i*3]=.25;col[i*3+1]=.62;col[i*3+2]=1;}
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const globe=new THREE.Points(geo,new THREE.PointsMaterial({size:.16,vertexColors:true,transparent:true,opacity:0,depthWrite:false}));
+  const spin=new THREE.Group();spin.position.set(0,0,288);spin.rotation.z=.41;
+  spin.add(globe);s6.group.add(spin);s6.spin=spin;s6.globe=globe;
+  s6.cities=CITIES.map(c=>{
+    const g=new THREE.Group();
+    const dot=new THREE.Mesh(new THREE.SphereGeometry(c.hq?.3:.14,10,10),
+      new THREE.MeshBasicMaterial({color:c.hq?0xffc857:0x3fd9ff,transparent:true,opacity:0}));
+    dot.position.copy(lat2v(c.la,c.lo,R*1.01));g.add(dot);
+    const lb=makeSprite(c.n,{h:c.hq?1.1:.7,color:c.hq?'#ffc857':'#cfe0f5',weight:c.hq?800:600});
+    lb.position.copy(lat2v(c.la,c.lo,R*1.22));g.add(lb);
+    spin.add(g);return{dot,lb,c};});
+  s6.arcs=[];
+  ARCS.forEach(a=>{
+    const from=CITIES[a[0]],to=CITIES[a[1]];
+    const v1=lat2v(from.la,from.lo,R*1.01),v2=lat2v(to.la,to.lo,R*1.01);
+    const mid=v1.clone().add(v2).multiplyScalar(.5).normalize().multiplyScalar(R*1.45);
+    const curve=new THREE.QuadraticBezierCurve3(v1,mid,v2);
+    const pts=curve.getPoints(60);
+    const g2=new THREE.BufferGeometry().setFromPoints(pts);
+    const line=new THREE.Line(g2,new THREE.LineBasicMaterial({color:0xffc857,transparent:true,opacity:0}));
+    spin.add(line);
+    const pulse=new THREE.Mesh(new THREE.SphereGeometry(.17,8,8),new THREE.MeshBasicMaterial({color:0xffd980,transparent:true,opacity:0}));
+    spin.add(pulse);
+    s6.arcs.push({line,pulse,curve,off:Math.random()});});
+  const ti=makeText('ONE WORLD. ONE SUPPLY CHAIN.',{h:.6,color:'#eaf2ff',weight:300});
+  ti.position.set(0,14.5,288);s6.group.add(ti);
+  const sub=makeText('Drag it — it has momentum.',{h:.34,color:'#3fd9ff',weight:500});
+  sub.position.set(0,13.6,288);s6.group.add(sub);
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.16,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(0,-14.6,288);s6.group.add(egg);RAY.push(egg);egg.userData.egg=6;s6.egg=egg;
+  s6.vel=.0035;s6.assemble=0;
+  s6.update=(t)=>{
+    const e=t-s6.t0;
+    if(!s6.drag)s6.spin.rotation.y+=s6.vel;
+    s6.globe.material.opacity=clamp((e-100)/1200)*.95;
+    s6.cities.forEach((c,i)=>{const p=clamp((e-500-i*120)/500);
+      c.dot.material.opacity=p;c.lb.material.opacity=p*.95;});
+    s6.arcs.forEach((a,i)=>{const p=clamp((e-900-i*160)/700);
+      a.line.material.opacity=p*.8;a.pulse.material.opacity=p;
+      const u=((t*.00016)+a.off)%1;const pt=a.curve.getPoint(u);
+      a.pulse.position.copy(pt);a.pulse.scale.setScalar(1+.5*Math.sin(u*TAU));});
+    if(s6.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s6.beats=[()=>{s6.vel=.008;SND.chime();}];
+})();
+/* ---------- Scene 7 : products ---------- */
+const s7=addScene({anchor:G(0,-3,370),look:G(0,0,358),title:'Products'});
+(function(){
+  const PROD=[
+   {n:'Synguard® Collection',t:'Medical exam & surgical',img:'img/prod_doctor.jpg',
+    d:'Full medical glove portfolio for exam and surgical use, built on the Synguard platform.',
+    f:[['Standard','EN 455 · ASTM'],['Sterile','Options'],['AQL','1.5 / lower'],['Use','Hospital · clinic']]},
+   {n:'Synmax® Vinyl',t:'Stretch vinyl',img:'img/prod_stretch.jpg',
+    d:'Proprietary stretch-vinyl technology with up to 400% elongation — the fit of nitrile, the economy of PVC.',
+    f:[['Elongation','up to 400%'],['Material','All-synthetic vinyl'],['Powder','Free'],['Use','Food · cleanroom · care']]},
+   {n:'Syntex™',t:'Nitrile platform',img:'img/prod_black.jpg',
+    d:'The nitrile flagship. Biodegradable grade breaks down 6.16% in 45 days.',
+    f:[['Grade','Exam · industrial'],['Biodegradable','45d → 6.16%'],['Textured','Full & fingertip'],['Use','Medical · lab']]},
+   {n:'SafeDon™',t:'Protective apparel',img:'img/ppe_gown.jpg',
+    d:'Gowns, aprons and accessories under one family — the SafeDon system.',
+    f:[['Material','CPE · SMS'],['Sterile','Options'],['Sizes','S–XXL'],['Use','Isolation · care']]},
+   {n:'Rehab & Care',t:'Beyond protection',img:'img/care_nurse.jpg',
+    d:'Wheelchairs, mobility scooters and home-care devices shipped worldwide.',
+    f:[['Wheelchairs','Full range'],['Mobility','Scooters'],['Use','Clinical · home']]},
+   {n:'Premium & Industrial',t:'Work · food · lab',img:'img/prod_lab.jpg',
+    d:'Heavy-duty, food handling and laboratory lines for professional environments.',
+    f:[['Chemical','EN 374'],['Food','Contact safe'],['Use','Industry · lab']]}];
+  s7.PROD=PROD;s7.pick=0;
+  s7.imgs=PROD.map((p,i)=>{
+    const g=makePhoto(p.img,2.9,2,p.n);
+    g.position.set(-7.6+i*3.05,2.4,358);
+    g.userData.img.userData.product=i;
+    s7.group.add(g);return g;});
+  s7.info=document.createElement('canvas');s7.info.width=760;s7.info.height=460;
+  s7.infoT=new THREE.CanvasTexture(s7.info);
+  const panel=new THREE.Mesh(new THREE.PlaneGeometry(8.4,5.1),
+    new THREE.MeshBasicMaterial({map:s7.infoT,transparent:true,opacity:0,depthWrite:false}));
+  panel.position.set(0,-1.7,358);s7.group.add(panel);s7.panel=panel;
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(9.8,3.4,358);s7.group.add(egg);RAY.push(egg);egg.userData.egg=7;s7.egg=egg;
+  function drawInfo(p){const cx=s7.info.getContext('2d');cx.clearRect(0,0,760,460);
+    cx.fillStyle='rgba(10,18,32,.85)';cx.fillRect(0,0,760,460);
+    cx.fillStyle='#ffc857';cx.fillRect(0,0,760,4);
+    cx.fillStyle='#eaf2ff';cx.font='800 44px Arial';cx.fillText(p.n,36,80);
+    cx.fillStyle='#3fd9ff';cx.font='600 26px Arial';cx.fillText(p.t.toUpperCase(),38,124);
+    cx.fillStyle='#aebcd2';cx.font='400 26px Arial';
+    wrap(cx,p.d,38,170,690,34);
+    p.f.forEach((f,i)=>{const y=280+i*46;
+      cx.fillStyle='rgba(120,150,190,.4)';cx.fillRect(38,y+26,684,2);
+      cx.fillStyle='#8fa2bb';cx.font='500 24px Arial';cx.fillText(f[0].toUpperCase(),38,y);
+      cx.fillStyle='#eaf2ff';cx.font='700 26px Arial';cx.textAlign='right';cx.fillText(f[1],722,y);cx.textAlign='left';});
+    s7.infoT.needsUpdate=true;}
+  function wrap(cx,txt,x,y,w,lh){const words=txt.split(' ');let line='',yy=y;
+    words.forEach(wd=>{const t=line+wd+' ';
+      if(cx.measureText(t).width>w){cx.fillText(line,x,yy);line=wd+' ';yy+=lh;}else line=t;});
+    cx.fillText(line,x,yy);}
+  drawInfo(PROD[0]);
+  s7.update=(t)=>{
+    const e=t-s7.t0;
+    s7.imgs.forEach((g,i)=>{const p=clamp((e-120-i*140)/600);
+      g.userData.img.material.opacity=p;
+      g.userData.img.position.z=i===s7.pick?.18:0;
+      if(g.userData.cap)g.userData.cap.material.opacity=p*.85;});
+    s7.panel.material.opacity=clamp((e-900)/800);
+    if(s7.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s7.beats=[];
+  s7.setPick=i=>{s7.pick=i;drawInfo(PROD[i]);SND.pop();
+    s7.imgs.forEach((g,j)=>g.userData.img.position.z=j===i?.18:0);};
+})();
+/* ---------- Scene 8 : beyond-the-glove gallery ---------- */
+const s8=addScene({anchor:G(-4,2,440),look:G(0,0,428),title:'Beyond the glove'});
+(function(){
+  const cells=[
+    ['img/ppe_mask.jpg','Masks','3.6 billion face masks a year — medical & KN95 grades.'],
+    ['img/ppe_shield.jpg','Face shields','Face shields complete the isolation envelope.'],
+    ['img/ppe_gown.jpg','Isolation gowns','SafeDon™ CPE & SMS gowns — sterile options available.'],
+    ['img/reh_wheelchair.jpg','Wheelchairs','Rehab & mobility lines ship to clinical and home users alike.'],
+    ['img/reh_scooter.jpg','Mobility scooters','One of the widest rehab portfolios in the industry.'],
+    ['img/care_nurse.jpg','Home care','Care products used by hospitals and homes alike.'],
+    ['img/ther_cold.jpg','Instant cold packs','Activation by squeeze — no freezer needed.'],
+    ['img/ther_compress.jpg','Cold & hot therapy','1.5 billion therapy pieces a year.']];
+  s8.phs=[];
+  cells.forEach((c,i)=>{
+    const g=makePhoto(c[0],3.3,2.2,c[1]);
+    g.position.set(-5.6+(i%4)*3.75,1.9-Math.floor(i/4)*2.9,428);
+    g.userData.img.userData.fact=c[2];
+    s8.group.add(g);s8.phs.push(g);});
+  const t1=makeText('ONE ROOF. EVERY NEED.',{h:.66,color:'#eaf2ff',weight:300});
+  t1.position.set(0,4.3,428);s8.group.add(t1);
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(9.9,3.6,428);s8.group.add(egg);RAY.push(egg);egg.userData.egg=8;s8.egg=egg;
+  s8.update=(t)=>{
+    const e=t-s8.t0;
+    s8.phs.forEach((g,i)=>{const p=clamp((e-150-i*130)/650);
+      g.userData.img.material.opacity=p;g.scale.setScalar(.8+.2*eOut(p));
+      if(g.userData.cap)g.userData.cap.material.opacity=p*.9;});
+    t1.material.opacity=clamp((e-100)/800);
+    if(s8.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s8.beats=[];
+})();
+/* ---------- Scene 9 : capacity bars ---------- */
+const s9=addScene({anchor:G(6,-3,510),look:G(0,0,498),title:'Capacity'});
+(function(){
+  const bars=[['PE Consumables',4.06,0x3fd9ff],['Face Masks',.36,0xffc857],
+    ['ECG Electrodes',.24,0xff7ab8],['Hot & Cold Therapy',.15,0x7c9bff]];
+  s9.meshes=[];
+  const base=new THREE.Mesh(new THREE.PlaneGeometry(22,10),
+    new THREE.MeshBasicMaterial({color:0x0a1626,transparent:true,opacity:.35}));
+  base.rotation.x=-Math.PI/2;base.position.set(0,-2.2,496);s9.group.add(base);
+  bars.forEach((b,i)=>{
+    const m=new THREE.Mesh(new THREE.BoxGeometry(2.2,1,2.2),
+      new THREE.MeshBasicMaterial({color:b[2],transparent:true,opacity:0}));
+    m.position.set(-6.9+i*4.6,-2.2+.5,498);m.scale.y=.01;
+    s9.group.add(m);s9.meshes.push({m,b});});
+  s9.labels=bars.map((b,i)=>{
+    const l=makeText(b[0],{h:.4,color:'#cfe0f5',weight:700});
+    l.position.set(-6.9+i*4.6,-3.1,499.6);l.material.opacity=0;s9.group.add(l);
+    const v=makeText(b[1]+'bn / yr',{h:.36,color:'#ffc857',weight:800});
+    v.position.set(-6.9+i*4.6,-2.4,499.6);v.material.opacity=0;s9.group.add(v);
+    return{l,v};});
+  const t1=makeText('ANNUAL CAPACITY BY LINE',{h:.6,color:'#eaf2ff',weight:300});
+  t1.position.set(0,5.2,498);s9.group.add(t1);
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(9.6,4.2,498);s9.group.add(egg);RAY.push(egg);egg.userData.egg=9;s9.egg=egg;
+  s9.grow=0;
+  s9.update=(t)=>{
+    const e=t-s9.t0;
+    t1.material.opacity=clamp(e/800);
+    s9.meshes.forEach((o,i)=>{
+      const p=s9.grow?clamp((e-300-i*220)/1300):0;
+      const h=eBack(p)*o.b[1]*2.2;
+      o.m.scale.y=Math.max(.01,h);o.m.position.y=-2.2+h/2;
+      o.m.material.opacity=clamp(p*1.4);
+      s9.labels[i].l.material.opacity=s9.grow?clamp((e-300-i*220)/600):0;
+      s9.labels[i].v.material.opacity=s9.grow?clamp((e-900-i*220)/600):0;});
+    if(s9.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s9.beats=[()=>{s9.grow=1;SND.chime();}];
+})();
+/* ---------- Scene 10 : certifications ---------- */
+const s10=addScene({anchor:G(0,3,580),look:G(0,0,568),title:'Certified'});
+(function(){
+  const certs=[['img/cert_bsci.jpg','BSCI'],['img/cert_wrap.jpg','WRAP'],['img/cert_ecovadis.jpg','EcoVadis'],
+    ['img/cert_a.jpg','Grade A'],['img/cert_bbb.jpg','BBB']];
+  s10.phs=certs.map((c,i)=>{
+    const g=makePhoto(c[0],2.5,2.5,c[1]);
+    g.position.set(-6.4+i*3.2,0,568);
+    s10.group.add(g);return g;});
+  const t1=makeText('AUDITED & TRUSTED',{h:.66,color:'#eaf2ff',weight:300});
+  t1.position.set(0,3.6,568);s10.group.add(t1);
+  const b1=makeText('CE · FDA · ISO 13485',{h:.4,color:'#ffc857',weight:800});
+  b1.position.set(0,-2.8,568);b1.material.opacity=0;b1.userData.op=0;s10.group.add(b1);
+  const b2=makeText('EN 455 · EN 374 · ASTM · ECOVADIS SEP 2025',{h:.32,color:'#8fa2bb',weight:600});
+  b2.position.set(0,-3.5,568);b2.material.opacity=0;b2.userData.op=0;s10.group.add(b2);
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(9.4,2.4,568);s10.group.add(egg);RAY.push(egg);egg.userData.egg=10;s10.egg=egg;
+  s10.update=(t)=>{
+    const e=t-s10.t0;
+    s10.phs.forEach((g,i)=>{const p=clamp((e-200-i*180)/650);
+      g.userData.img.material.opacity=p;g.position.y=(1-eBack(p))*.8;
+      if(g.userData.cap)g.userData.cap.material.opacity=p*.9;});
+    if(e>1600)b1.material.opacity=clamp((e-1600)/700);
+    if(e>2000)b2.material.opacity=clamp((e-2000)/700);
+    if(s10.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s10.beats=[];
+})();
+/* ---------- Scene 11 : closing ---------- */
+const s11=addScene({anchor:G(0,0,647),look:G(0,0,638),title:'Protects'});
+(function(){
+  const P=makeTextParticles('PROTECTS',3600,23,0xffc857,.12);
+  P.position.set(0,1.6,638);s11.group.add(P);s11.P=P;
+  const c1=makeText('Nicole Gan · INTCO Medical',{h:.42,color:'#eaf2ff',weight:700});
+  c1.position.set(0,-2.6,638);c1.material.opacity=0;c1.userData.op=0;s11.group.add(c1);
+  const c2=makeText('nicolegan@intco.com · Let us protect what matters.',{h:.32,color:'#8fa2bb',weight:500});
+  c2.position.set(0,-3.3,638);c2.material.opacity=0;c2.userData.op=0;s11.group.add(c2);
+  const egg=new THREE.Mesh(new THREE.SphereGeometry(.14,12,12),new THREE.MeshBasicMaterial({color:0xffc857}));
+  egg.position.set(8.2,3.4,638);s11.group.add(egg);RAY.push(egg);egg.userData.egg=11;s11.egg=egg;
+  s11.update=(t)=>{
+    const e=t-s11.t0;
+    if(e>300)updateParticles(P,clamp((e-300)/3000),t);
+    if(e>3200)c1.material.opacity=clamp((e-3200)/800);
+    if(e>3600)c2.material.opacity=clamp((e-3600)/800);
+    if(s11.egg)egg.scale.setScalar(1+.35*Math.sin(t*.004));};
+  s11.beats=[];
+})();
+/* star corridor: sparse points along the whole flight path, so camera flights
+   streak past stars between scenes ("transitions inside the medium") */
+(function(){
+  const N=1600,pos=new Float32Array(N*3),rn=rng(99);
+  for(let i=0;i<N;i++){pos[i*3]=(rn()-.5)*130;pos[i*3+1]=(rn()-.5)*80;pos[i*3+2]=-140+rn()*860;}
+  const g2=new THREE.BufferGeometry();
+  g2.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const stars=new THREE.Points(g2,new THREE.PointsMaterial({color:0x9fc6ff,size:.13,
+    transparent:true,opacity:.8,depthWrite:false,sizeAttenuation:true}));
+  stars.frustumCulled=false;scene.add(stars);
+})();
+/* ============================================================ camera flight */
+let cur=0,beatIdx=0,flying=false,camA=null,pendingBeat=false;
+const camTarget=new THREE.Vector3(0,0,-12);
+const mx={x:0,y:0};
+function enterScene(i){const s=SCENES[i];
+  s.entered=true;s.t0=performance.now();s.stage=0;beatIdx=0;
+  SND.chime();buildDots();showNote(i);
+  if(pendingBeat){pendingBeat=false;advance();}}
+function goTo(i,fast){if(flying||i===cur||i<0||i>=SCENES.length)return;
+  SND.whoosh();
+  const from=camera.position.clone(),fromT=camTarget.clone();
+  const to=SCENES[i].anchor.clone(),toT=SCENES[i].look.clone();
+  camA={t0:performance.now(),dur:fast?900:1750,from,fromT,to,toT,i};
+  flying=true;}
+function finishGo(){flying=false;cur=camA.i;camA=null;enterScene(cur);}
+/* beats: advance within scene, else fly to next */
+function advance(){try{const s=SCENES[cur];
+  if(flying){pendingBeat=true;return;}
+  if(s.beats&&beatIdx<s.beats.length){s.beats[beatIdx]();beatIdx++;return;}
+  goTo(cur+1);}catch(err){window.__frameErr.push('adv:'+String(err&&err.message||err));}}
+function back(){goTo(cur-1,true)}
+/* ============================================================ HUD wiring */
+const dotsEl=document.getElementById('dots');
+function buildDots(){dotsEl.innerHTML='';
+  SCENES.forEach((s,i)=>{const d=document.createElement('i');
+    if(i===cur)d.className='sel';
+    d.onclick=()=>goTo(i);dotsEl.appendChild(d);});}
+const notesEl=document.getElementById('notes');
+let notesOn=false;
+function showNote(i){notesEl.innerHTML=NOTES[i]||'';notesEl.classList.toggle('show',notesOn);}
+document.getElementById('sndBtn').onclick=e=>{e.stopPropagation();
+  const on=SND.toggle();const b=document.getElementById('sndBtn');
+  b.textContent=on?'\u266A':'\u266A\u0338';b.style.color=on?'#ffc857':'#8fa2bb';};
+/* pointer */
+const cursorEl=document.getElementById('cursor');
+addEventListener('mousemove',e=>{mx.x=e.clientX/innerWidth-.5;mx.y=e.clientY/innerHeight-.5;
+  cursorEl.style.left=e.clientX+'px';cursorEl.style.top=e.clientY+'px';});
+/* sound: auto-enable on first gesture */
 let sndAuto=false;
-function sndIcon(on){document.getElementById('sndBtn').textContent=on?'\u266A':'\u266A\u0338';
-  document.getElementById('sndBtn').style.color=on?'var(--gold)':'var(--dim)';}
-function autoSnd(e){if(sndAuto)return;
-  if(e&&e.target&&e.target.id==='sndBtn')return;
-  sndAuto=true;sndIcon(SND.toggle());}
+function autoSnd(){if(sndAuto)return;sndAuto=true;
+  const on=SND.toggle();const b=document.getElementById('sndBtn');
+  b.textContent=on?'\u266A':'\u266A\u0338';b.style.color=on?'#ffc857':'#8fa2bb';}
 addEventListener('pointerdown',autoSnd,true);addEventListener('keydown',autoSnd,true);
-document.getElementById('sndBtn').onclick=e=>{e.stopPropagation();sndAuto=true;sndIcon(SND.toggle());};
-
-/* ================= BOOT: per-scene setup ================= */
-const BOOT={};
-const started={}; // activation timestamps
-function since(i){return started[i]?performance.now()-started[i]:0}
-
-/* --- scene 1: title particles --- */
-BOOT[1]=s=>{
-  const cv=document.getElementById('pcTitle');
-  cv.width=cv.offsetWidth;cv.height=cv.offsetHeight;
-  s.P=makeTextParticles(cv,'INTCO',{seed:11,step:7});
-  s.start=()=>{started[1]=performance.now()};
-  s.anim=t=>{const pr=clamp((since(1)-600)/2600);runParticles(s.P,t,pr,'rgba(63,217,255,.9)',18)};
-};
-/* --- scene 2: numbers --- */
-BOOT[2]=s=>{
-  s.start=()=>{if(started[2])return;started[2]=performance.now();
-    s.el.querySelectorAll('[data-count]').forEach(el=>{
-      countUp(el,+el.dataset.count,+(el.dataset.dec||0),1900);});
-    const g=document.getElementById('gArc');/*unused here*/};
-};
-/* --- scene 3: timeline --- */
-const TL=[
- {y:'1993',t:'Founded in Zibo',d:'INTCO begins as a medical consumables manufacturer in Zibo, Shandong — one production line, one ambition.'},
- {y:'2009',t:'Zibo base expansion',d:'The Zibo industrial park comes online, anchoring the group\'s glove manufacturing backbone.'},
- {y:'2017',t:'Listed on SZSE (300677)',d:'IPO on the Shenzhen Stock Exchange — capital opens the door to multi-base expansion.'},
- {y:'2019',t:'First overseas plant',d:'Vietnam facility starts production, adding tariff-resilient capacity for global customers.'},
- {y:'2020',t:'Anqing base · CHP',d:'The Anqing mega-site and combined heat & power go live — vertical integration deepens.'},
- {y:'2022',t:'Smart Technology Park',d:'R&D and intelligent manufacturing campus opens in Zibo.'},
- {y:'2025',t:'Today',d:'10+ manufacturing bases, 150+ countries, and the world\'s #2 non-latex glove producer.'}];
-BOOT[3]=s=>{
-  const line=document.getElementById('tline'),card=document.getElementById('tcard');
-  let sel=0,timer=null;
-  TL.forEach((m,i)=>{
-    const n=document.createElement('div');n.className='node';n.style.left=(i/(TL.length-1)*96+2)+'%';
-    n.innerHTML=`<i>${m.y}</i>`;line.appendChild(n);
-    n.onclick=()=>pick(i);
-  });
-  function pick(i){sel=i;
-    [...line.querySelectorAll('.node')].forEach((n,j)=>n.classList.toggle('sel',j===i));
-    card.classList.remove('show');
-    setTimeout(()=>{card.innerHTML=`<b>${TL[i].y} — ${TL[i].t}</b><br>${TL[i].d}`;card.classList.add('show')},180);
-  }
-  s.start=()=>{started[3]=started[3]||performance.now();
-    line.querySelector('.fill').style.width='100%';
-    pick(0);
-    clearInterval(timer);
-    timer=setInterval(()=>pick((sel+1)%TL.length),3800);
-    s.stop=()=>clearInterval(timer);
-  };
-};
-/* --- scene 4: gauge --- */
-BOOT[4]=s=>{
-  s.start=()=>{if(started[4])return;started[4]=performance.now();
-    const arc=document.getElementById('gArc'),num=document.getElementById('gNum');
-    const full=678*.999,st=performance.now();
-    (function step(n){const p=eio((n-st)/2200);
-      arc.style.strokeDashoffset=678-full*p;
-      num.textContent=(99.9*p).toFixed(1);
-      if(p<1)requestAnimationFrame(step);})(st);
-  };
-};
-/* --- scene 6: globe --- */
-BOOT[6]=s=>{
-  const cv=document.getElementById('globeC'),ctx=cv.getContext('2d');
-  let W,H,R;const dpr=devicePixelRatio||1;
-  function resize(){W=cv.offsetWidth;H=cv.offsetHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);R=Math.min(W,H)*.4;}
-  resize();s.resize=resize;
-  const r=mulberry(77);const N=620,pts=[];
-  for(let i=0;i<N;i++){const y=1-(i/(N-1))*2,rad=Math.sqrt(1-y*y),th=r()*TAU;
-    pts.push({x:Math.cos(th)*rad,y,z:Math.sin(th)*rad});}
-  const CITIES=[
-    {n:'Zibo HQ',la:36.8,lo:118.0,hq:1},{n:'Qingzhou',la:36.7,lo:118.5},
-    {n:'Anqing',la:30.5,lo:117.1},{n:'Huaibei',la:33.9,lo:116.8},
-    {n:'Vietnam',la:10.8,lo:106.7},{n:'Malaysia',la:3.1,lo:101.7},
-    {n:'Germany',la:51.4,lo:7.0},{n:'Canada',la:43.7,lo:-79.4},
-    {n:'Japan',la:35.7,lo:139.7},{n:'USA',la:37.5,lo:-97}];
-  const P=lat=>(90-lat)*Math.PI/180,L=lon=>(lon+180)*Math.PI/180;
-  function proj(p,ry,rx){
-    let x=p.x*Math.cos(ry)+p.z*Math.sin(ry);
-    let z=-p.x*Math.sin(ry)+p.z*Math.cos(ry);
-    let y=p.y*Math.cos(rx)-z*Math.sin(rx);z=p.y*Math.sin(rx)+z*Math.cos(rx);
-    const k=2.6/(2.6+z);return{x:W/2+x*R*k,y:H/2-y*R*k,z,k};
-  }
-  const cities=CITIES.map(c=>{const a=P(c.la),b=P(c.lo);
-    return{...c,p:{x:Math.sin(a)*Math.cos(b),y:Math.cos(a),z:Math.sin(a)*Math.sin(b)}};});
-  const HQ=cities[0];
-  const arcs=cities.slice(1).map(c=>{
-    const A=HQ.p,B=c.p,mid={x:(A.x+B.x)/2,y:(A.y+B.y)/2,z:(A.z+B.z)/2};
-    const ml=Math.hypot(mid.x,mid.y,mid.z),lift=1.25;
-    const M={x:mid.x/ml*lift,y:mid.y/ml*lift,z:mid.z/ml*lift};
-    const smp=[];for(let i=0;i<=36;i++){const t=i/36;
-      const it=1-t;
-      smp.push({x:it*it*A.x+2*it*t*M.x+t*t*B.x,y:it*it*A.y+2*it*t*M.y+t*t*B.y,z:it*it*A.z+2*it*t*M.z+t*t*B.z});}
-    return{smp,c};
-  });
-  let ry=4.7,rxT=.42,rx=.42,drag=null,vel=.0035;
-  cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};vel=0;cv.setPointerCapture(e.pointerId)});
-  cv.addEventListener('pointermove',e=>{if(!drag)return;
-    ry+=(e.clientX-drag.x)*.008;rxT=clamp(rxT+(e.clientY-drag.y)*.006,-.9,.9);
-    drag={x:e.clientX,y:e.clientY};});
-  addEventListener('pointerup',()=>{drag=null;vel=.0035});
-  s.start=()=>{started[6]=started[6]||performance.now()};
-  s.anim=t=>{
-    if(!drag)ry+=vel;
-    rx+=(rxT-rx)*.08;
-    ctx.clearRect(0,0,W,H);
-    const base=proj({x:0,y:0,z:1},ry,rx);
-    ctx.beginPath();ctx.arc(W/2,H/2,R*base.k,0,TAU);
-    ctx.strokeStyle='rgba(63,217,255,.14)';ctx.lineWidth=1;ctx.stroke();
-    const grad=ctx.createRadialGradient(W/2,H/2,R*.2,W/2,H/2,R*1.05);
-    grad.addColorStop(0,'rgba(20,50,90,.25)');grad.addColorStop(1,'rgba(6,10,20,0)');
-    ctx.fillStyle=grad;ctx.fill();
-    pts.forEach(p=>{const q=proj(p,ry,rx);
-      if(q.z>-.15){ctx.fillStyle=`rgba(120,180,240,${.14+.4*(q.z+.15)/1.15})`;
-        ctx.fillRect(q.x,q.y,1.6,1.6);}});
-    const tt=(t*.00016)%(1);
-    arcs.forEach((a,ai)=>{
-      ctx.beginPath();let started2=false;
-      a.smp.forEach(p=>{const q=proj(p,ry,rx);
-        if(q.z<-.3){started2=false;return}
-        if(!started2){ctx.moveTo(q.x,q.y);started2=true}else ctx.lineTo(q.x,q.y);});
-      ctx.strokeStyle='rgba(255,200,87,.35)';ctx.lineWidth=1;ctx.stroke();
-      const pi=(tt+ai/arcs.length)%1;
-      const idx=Math.floor(pi*(a.smp.length-1));
-      const q=proj(a.smp[idx],ry,rx);
-      if(q.z>-.3){ctx.fillStyle='rgba(255,220,140,.95)';
-        ctx.shadowBlur=8;ctx.shadowColor='#ffc857';
-        ctx.beginPath();ctx.arc(q.x,q.y,2.2,0,TAU);ctx.fill();ctx.shadowBlur=0;}
-    });
-    cities.forEach(c=>{const q=proj(c.p,ry,rx);
-      if(q.z<-.2)return;
-      ctx.fillStyle=c.hq?'#ffc857':'#3fd9ff';
-      ctx.shadowBlur=c.hq?14:8;ctx.shadowColor=c.hq?'#ffc857':'#3fd9ff';
-      ctx.beginPath();ctx.arc(q.x,q.y,c.hq?4:2.6,0,TAU);ctx.fill();ctx.shadowBlur=0;
-      ctx.fillStyle=c.hq?'rgba(255,200,87,.95)':'rgba(190,215,240,.8)';
-      ctx.font=(c.hq?'600 12px':'11px')+' Segoe UI';ctx.textAlign='left';
-      ctx.fillText(c.n,q.x+8,q.y+4);});
-  };
-};
-/* --- scene 7: products --- */
-const PROD=[
- {n:'Synguard® Collection',img:'img/prod_doctor.jpg',t:'Medical exam & surgical',d:'Flagship medical glove platform engineered for clinical protection — AQL 0.65 or lower, EN 455 & ASTM tested.',
-  f:[['Standards','EN 455 · ASTM D6319'],['AQL','≤ 0.65'],['Sizes','XS – XL'],['Color','Blue / custom']]},
- {n:'Synmax® Vinyl',img:'img/prod_stretch.jpg',t:'Stretch vinyl',d:'Proprietary stretch-vinyl technology with up to 400% elongation — the fit of nitrile, the economy of PVC.',
-  f:[['Elongation','up to 400%'],['Material','All-synthetic vinyl'],['Powder','Free'],['Use','Food · cleanroom · care']]},
- {n:'Syntex™',img:'img/prod_black.jpg',t:'Nitrile platform',d:'Full nitrile line including biodegradable grade — 45-day degradation with 6.16% breakdown in landfill simulation.',
-  f:[['Biodegradable','45 days · 6.16%'],['Chemo-rated','Select grades'],['Textured','Full fingertip'],['Sizes','XS – XL']]},
- {n:'SafeDon™',img:'img/ppe_gown.jpg',t:'Protective apparel',d:'CPE & SMS gowns, aprons, shoecovers, caps and masks — a single trusted source for the whole isolation envelope.',
-  f:[['Range','Gowns · aprons · caps'],['Material','CPE · SMS'],['Sterile opt.','Available'],['Fmt','Universal & custom']]},
- {n:'Rehab & Care',img:'img/care_nurse.jpg',t:'Beyond protection',d:'Electrodes, hot & cold therapy, cast & bandage protection — care products used by hospitals and homes alike.',
-  f:[['Electrodes','240M pcs/yr'],['Hot/cold packs','150M pcs/yr'],['Certs','CE · FDA'],['Users','Clinical + home']]},
- {n:'Premium & Industrial',img:'img/prod_lab.jpg',t:'Work · food · lab',d:'Diamond-texture grips, chemical-rated EN 374 lines and food-grade disposable programs for industrial buyers.',
-  f:[['Chemical','EN 374 · EN ISO 374'],['Grip','Diamond texture'],['Food-grade','Yes'],['MOQ','Flexible']]}];
-BOOT[7]=s=>{
-  const list=document.getElementById('prlist');
-  PROD.forEach((p,i)=>{
-    const c=document.createElement('div');c.className='chip';
-    c.innerHTML=`<span class="nm">${p.n}</span><span class="tg">${p.t}</span>`;
-    c.onclick=()=>pick(i);list.appendChild(c);
-  });
-  function pick(i){const p=PROD[i];
-    [...list.children].forEach((c,j)=>c.classList.toggle('sel',j===i));
-    const pn=document.getElementById('prName'),pi=document.getElementById('prImg');
-    pn.style.opacity=0;pi.style.opacity=0;
-    setTimeout(()=>{pn.textContent=p.n;document.getElementById('prTag').textContent=p.t;
-      document.getElementById('prDesc').textContent=p.d;
-      document.getElementById('prFacts').innerHTML=p.f.map(f=>`<div><span>${f[0]}</span><b>${f[1]}</b></div>`).join('');
-      pi.src=p.img;pi.style.opacity=1;
-      pn.style.transition='opacity .4s';pn.style.opacity=1;},160);
-  }
-  s.start=()=>{if(!list.children[0].classList.contains('sel'))pick(0)};
-  s.el.style.background='radial-gradient(ellipse at 15% 80%,rgba(30,60,110,.35),transparent 55%)';
-};
-/* --- scene 9: capacity bars --- */
-BOOT[9]=s=>{
-  const cv=document.getElementById('capC'),ctx=cv.getContext('2d');
-  const dpr=devicePixelRatio||1;
-  function resize(){cv.width=cv.offsetWidth*dpr;cv.height=cv.offsetHeight*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
-  resize();s.resize=resize;
-  const DATA=[{l:'PE consumables',v:4.06,u:'bn pcs',c:'#3fd9ff'},
-    {l:'Face masks',v:3.6,u:'bn pcs',c:'#7c9bff'},
-    {l:'ECG electrodes',v:2.4,u:'bn pcs',c:'#ffc857'},
-    {l:'Hot & cold therapy',v:1.5,u:'bn pcs',c:'#ff7ab8'}];
-  s.start=()=>{started[9]=started[9]||performance.now()};
-  s.anim=t=>{
-    const W=cv.offsetWidth,H=cv.offsetHeight,e=since(9);
-    ctx.clearRect(0,0,W,H);
-    const max=4.6,bw=Math.min(110,W*.075),gap=W*.055,x0=W*.12,base=H*.8;
-    ctx.strokeStyle='rgba(120,150,190,.25)';ctx.lineWidth=1;
-    ctx.beginPath();ctx.moveTo(x0-30,base);ctx.lineTo(W*.94,base);ctx.stroke();
-    DATA.forEach((d,i)=>{
-      const p=clamp((e-400-i*260)/1400);
-      const h=(d.v/max)*(H*.52)*back(p,1.4);
-      const x=x0+i*(bw+gap);
-      const g=ctx.createLinearGradient(0,base-h,0,base);
-      g.addColorStop(0,d.c);g.addColorStop(1,d.c+'44');
-      ctx.fillStyle=g;ctx.shadowBlur=16;ctx.shadowColor=d.c;
-      ctx.fillRect(x,base-h,bw,h);ctx.shadowBlur=0;
-      if(p>.15){ctx.fillStyle='#fff';ctx.font='600 17px Segoe UI';ctx.textAlign='center';
-        ctx.fillText(d.v.toFixed(2)+'bn',x+bw/2,base-h-14);
-        ctx.fillStyle='rgba(160,180,205,.85)';ctx.font='12px Segoe UI';
-        ctx.fillText(d.l,x+bw/2,base+22);}
-    });
-    if(e>2100){ /* neon line leaps */
-      const p2=clamp((e-2100)/1200);
-      ctx.save();ctx.translate(0,-p2*26);ctx.scale(1+p2*.01,1+p2*.01);
-      ctx.beginPath();
-      DATA.forEach((d,i)=>{const x=x0+i*(bw+gap)+bw/2,y=base-(d.v/max)*(H*.52);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});
-      ctx.strokeStyle='rgba(63,217,255,.9)';ctx.lineWidth=2;
-      ctx.shadowBlur=14;ctx.shadowColor='#3fd9ff';ctx.stroke();ctx.restore();
-    }
-  };
-};
-/* --- scene 11: closing particles --- */
-BOOT[11]=s=>{
-  const cv=document.getElementById('pcEnd');
-  cv.width=cv.offsetWidth;cv.height=cv.offsetHeight;
-  s.P=makeTextParticles(cv,'PROTECTS',{seed:23,step:8});
-  s.start=()=>{started[11]=performance.now()};
-  s.anim=t=>{const pr=clamp((since(11)-500)/2800);runParticles(s.P,t,pr,'rgba(255,200,87,.9)',20)};
-};
-
-/* ================= main loop ================= */
-function frame(t){
-  if(flying){
-    ft+=16.7;const p=eio(clamp(ft/fdur));
-    cam.x=lerp(from.x,to.x,p);cam.y=lerp(from.y,to.y,p);cam.z=lerp(from.z,to.z,p);
-    cam.ry=lerp(from.ry,to.ry,p);cam.rx=lerp(from.rx,to.rx,p);
-  }
-  applyCam();
-  drawSky(t);drawGrain(t);
-  const s=scenes[cur];
-  if(!flying&&s.anim)s.anim(t);
+/* raycast interactions */
+const ray=new THREE.Raycaster();const ndc=new THREE.Vector2();
+function pick(x,y){ndc.x=x/innerWidth*2-1;ndc.y=-(y/innerHeight)*2+1;
+  ray.setFromCamera(ndc,camera);
+  const hits=ray.intersectObjects(RAY.filter(o=>o.visible&&o.material.opacity>0.05),false);
+  return hits[0]?hits[0].object:null;}
+function onClick(x,y){const o=pick(x,y);if(!o)return null;return o.userData;}
+addEventListener('click',e=>{
+  const u=onClick(e.clientX,e.clientY);if(!u)return;
+  if(u.egg!=null){burst(e.clientX,e.clientY,90);SND.pop();toast('<b>✦ Easter egg</b> — '+(EGG_MSG[u.egg]||''));return;}
+  if(u.product!=null){SCENES[7].setPick(u.product);burst(e.clientX,e.clientY,40);return;}
+  if(u.fact){burst(e.clientX,e.clientY,60);SND.pop();toast('<b>✦ Did you know</b> — '+u.fact);}});
+/* keyboard */
+addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key===' '||e.key==='PageDown'||e.key==='Enter'){e.preventDefault();advance();}
+  else if(e.key==='ArrowLeft'||e.key==='ArrowUp'||e.key==='PageUp'||e.key==='Backspace'){e.preventDefault();back();}
+  else if(e.key==='Home')goTo(0,true);
+  else if(e.key==='End')goTo(SCENES.length-1,true);
+  else if(e.key==='n'||e.key==='N'){notesOn=!notesOn;showNote(cur);}
+  else if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen();
+    else document.exitFullscreen();}
+  else if(e.key==='m'||e.key==='M')document.getElementById('sndBtn').click();});
+let wheelLock=0;
+addEventListener('wheel',e=>{const now=Date.now();
+  if(now-wheelLock<1300||Math.abs(e.deltaY)<18)return;
+  wheelLock=now;advance();},{passive:true});
+/* touch: swipe / tap-side / drag globe */
+let tx=0,ty=0,tt0=0,globeDrag=false,lastX=0,lastT=0;
+canvas.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;tt0=Date.now();
+  if(cur===6){globeDrag=true;lastX=tx;lastT=Date.now();}
+  else globeDrag=false;},{passive:true});
+canvas.addEventListener('touchmove',e=>{if(globeDrag&&cur===6){const s=SCENES[6];
+  s.spin.rotation.y+=(e.touches[0].clientX-lastX)*.006;lastX=e.touches[0].clientX;
+  s.vel=0;}},{passive:true});
+canvas.addEventListener('touchend',e=>{
+  globeDrag=false;
+  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.3){goTo(cur+(dx<0?1:-1));return;}
+  if(Date.now()-tt0<350&&Math.abs(dx)<14&&Math.abs(dy)<14){
+    const u=onClick(e.changedTouches[0].clientX,e.changedTouches[0].clientY);
+    if(!u)advance();}
+},{passive:true});
+/* mouse drag globe */
+let mDrag=false,mLastX=0;
+canvas.addEventListener('mousedown',e=>{if(cur===6){mDrag=true;mLastX=e.clientX;SCENES[6].vel=0;}});
+addEventListener('mousemove',e=>{if(mDrag&&cur===6){const s=SCENES[6];
+  s.spin.rotation.y+=(e.clientX-mLastX)*.006;mLastX=e.clientX;}});
+addEventListener('mouseup',()=>{if(mDrag&&cur===6){SCENES[6].vel=.004;mDrag=false;}});
+/* hover cursor */
+addEventListener('mousemove',e=>{const o=pick(e.clientX,e.clientY);
+  cursorEl.classList.toggle('hot',!!o);
+  canvas.style.cursor=o?'pointer':'grab';});
+/* ============================================================ boot: loading */
+const loadEl=document.getElementById('load'),loadBar=document.getElementById('loadBar');
+THREE.DefaultLoadingManager.onProgress=(url,loaded,total)=>{
+  loadBar.style.width=(loaded/total*100)+'%';};
+THREE.DefaultLoadingManager.onLoad=()=>{setTimeout(()=>loadEl.classList.add('off'),400);};
+setTimeout(()=>loadEl.classList.add('off'),7000);
+/* ============================================================ main loop */
+let prevT=performance.now();
+window.__frameErr=[];window.__frames=0;
+function frame(){
+ try{
+  window.__frames++;
   requestAnimationFrame(frame);
-}
+  const t=performance.now();  // single time base (rAF timestamp may differ in some envs)
+  const dt=Math.min(.05,(t-prevT)/1000);prevT=t;
+  /* camera tween */
+  if(camA){const p=clamp((t-camA.t0)/camA.dur),k=eInOut(p);
+    camera.position.lerpVectors(camA.from,camA.to,k);
+    camTarget.lerpVectors(camA.fromT,camA.toT,k);
+    if(p>=1)finishGo();}
+  else if(!flying){camera.position.copy(SCENES[cur].anchor);
+    camTarget.copy(SCENES[cur].look);}
+  /* parallax */
+  camera.position.x+=mx.x*2.2;camera.position.y+=-mx.y*1.4;
+  camera.lookAt(camTarget);
+  /* updates: only nearby scenes */
+  SCENES.forEach((s,i)=>{
+    s.group.visible=Math.abs(s.anchor.z-camera.position.z)<48;
+    const d=Math.abs(s.anchor.z-camera.position.z);
+    if(s.entered&&(d<90||i===cur))s.update(t,dt);});
+  if(window.__frames%60===0&&window.__dbgKeep)window.__dbg2={inst:INST,frames:window.__frames,hasCamA:!!camA,cur,flying};
+  renderer.render(scene,camera);
+ }catch(err){if(window.__frameErr.length<20)window.__frameErr.push(String(err&&err.message||err));}}
+enterScene(0);
 requestAnimationFrame(frame);
+/* expose for headless test */
+window.__deck={advance,back,go:goTo,info:()=>({scene:cur,title:SCENES[cur].title}),
+  state:()=>({cur,flying,beatIdx,camA:!!camA,anchZ:SCENES[cur].anchor.z,frames:window.__frames,now:Date.now()})};
+})();
 </script>
 </body>
 </html>
