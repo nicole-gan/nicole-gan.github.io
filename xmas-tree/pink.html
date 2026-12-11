@@ -20,7 +20,7 @@
    ============================================================ */
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const W=480,H=180,CYCLE=6000,TAU=Math.PI*2;
-const cx=330,groundY=162,treeH=136,Rmax=58;   // 加宽：Rmax 49→58，树更宽更三角
+const cx=352,groundY=162,treeH=136,Rmax=58;   // cx右移22px(330→352)整棵树右挪，文字区不动
 
 function rnd(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 const R=rnd(20251225);
