@@ -21,6 +21,8 @@
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const W=480,H=180,CYCLE=6000,TAU=Math.PI*2;
 const cx=352,groundY=162,treeH=136,Rmax=58;   // cx右移22px(330→352)整棵树右挪，文字区不动
+// INTCO 真实 logo（从官方截图抠形 + 粉金重着色），形状 100% 还原
+const LOGO=new Image();LOGO.src='data:image/png;base64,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';
 
 function rnd(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 const R=rnd(20251225);
@@ -115,29 +117,15 @@ function drawOrnaments(t,grow){
 }
 function phaseR(t){return t/CYCLE*TAU*0.5;}
 
-/* 左上角 INTCO 太阳花 logo：中心圆点 + 上方扇形 7 片花瓣，樱粉→香槟金渐变契合贺卡主题 */
+/* 左上角 INTCO 真实 logo：贴官方形状图(粉金着色)，100% 还原 */
 function drawLogo(lx,ly,t){
-  ctx.save();ctx.translate(lx,ly);
+  ctx.save();
   const glow=0.5+0.5*Math.sin(t/CYCLE*TAU);
-  const N=7;
-  for(let i=0;i<N;i++){
-    const a=-Math.PI+(i+0.5)*(Math.PI/N);          // -180°→0° 扇形朝上
-    const spread=Math.abs(a+Math.PI/2)/(Math.PI/2);// 0=正中 1=两侧
-    const len=27*(1-0.28*spread),wid=4.4*(1-0.15*spread);
-    const c=Math.cos(a),s=Math.sin(a),nx=-s,ny=c;
-    const ix=c*2.5,iy=s*2.5,ex=c*len,ey=s*len;
-    const mx=(ix+ex)/2,my=(iy+ey)/2;
-    const g=ctx.createLinearGradient(ix,iy,ex,ey);
-    g.addColorStop(0,'#ffe2b4');g.addColorStop(1,'#ff8ec4');
-    ctx.fillStyle=g;
-    ctx.shadowColor='rgba(255,150,205,.8)';ctx.shadowBlur=5+glow*3;
-    ctx.beginPath();ctx.moveTo(ix,iy);
-    ctx.quadraticCurveTo(mx+nx*wid,my+ny*wid,ex,ey);   // 一侧圆弧到尖端
-    ctx.quadraticCurveTo(mx-nx*wid,my-ny*wid,ix,iy);   // 另一侧回到根部
-    ctx.closePath();ctx.fill();
+  if(LOGO.complete && LOGO.naturalWidth){
+    ctx.shadowColor='rgba(255,160,205,.5)';ctx.shadowBlur=4+glow*3;
+    const LW=54,LH=30;                          // 420:236 比例≈1.78
+    ctx.drawImage(LOGO,lx-LW/2,ly-LH/2,LW,LH);
   }
-  ctx.shadowColor='rgba(255,210,150,.9)';ctx.shadowBlur=7;
-  ctx.fillStyle='#fff0c4';ctx.beginPath();ctx.arc(0,0,3,0,TAU);ctx.fill();
   ctx.restore();
 }
 
@@ -251,8 +239,9 @@ function renderAt(t){
   ctx.restore();
 }
 
-/* ---- 导出 / 播放 ---- */
+/* ---- 导出 / 播放（等 logo 图片解码就绪后再渲染） ---- */
 const Q=new URLSearchParams(location.search);
+function startAll(){
 if(Q.get('export')==='1'){
   const N=parseInt(Q.get('frames')||'60',10),out=[];
   for(let i=0;i<N;i++){renderAt(i*CYCLE/N);out.push(cv.toDataURL('image/png').split(',')[1]);}
@@ -263,6 +252,8 @@ if(Q.get('export')==='1'){
   function loop(ts){if(!start)start=ts;renderAt((ts-start)%CYCLE);requestAnimationFrame(loop);}
   requestAnimationFrame(loop);
 }
+}
+if(LOGO.complete)startAll();else LOGO.onload=startAll;
 </script>
 </body>
 </html>
