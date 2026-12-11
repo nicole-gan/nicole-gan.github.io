@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>邮件签名演示 · 两款对比 - INTCO Medical</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"Segoe UI","Microsoft YaHei",Arial,sans-serif;background:#eef1f5;color:#1f2d3d;padding:26px 16px}
+.hd{max-width:920px;margin:0 auto 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.hd h1{font-size:19px;color:#143a63}
+.hd .tip{font-size:13px;color:#6b7b8f}
+.badgeA,.badgeB{display:inline-block;font-size:11px;color:#fff;padding:2px 9px;border-radius:9px;margin-left:7px;vertical-align:middle}
+.badgeA{background:#2a8f5a}.badgeB{background:#d4568f}
+/* 模拟一封邮件 */
+.mail{max-width:920px;margin:0 auto 22px;background:#fff;border:1px solid #dfe5ec;border-radius:10px;box-shadow:0 6px 24px rgba(20,40,80,.07);overflow:hidden}
+.mail-bar{padding:11px 20px;background:#f7f9fc;border-bottom:1px solid #e8edf3;font-size:13px;color:#5a6b7d}
+.mail-bar b{color:#26384c;font-weight:600}
+.mail-bar div{padding:2px 0}
+.mail-body{padding:22px 24px 8px}
+.mail-body p{font-size:14px;line-height:1.8;color:#2d3b4b;margin-bottom:10px}
+.mail-body .dear{font-weight:600}
+/* 签名区：两款图 */
+.sig{padding:6px 24px 26px}
+.sig-label{font-size:12px;color:#8b98a8;margin:14px 0 7px;text-transform:uppercase;letter-spacing:.5px}
+.sig img{display:block;width:480px;max-width:100%;height:auto;border:0}
+.txtsig{border-top:1px solid #eceff3;margin-top:10px;padding-top:9px;font-size:12.5px;line-height:1.7;color:#43536a}
+.txtsig b{color:#1f3350;font-size:13.5px}
+.txtsig .role{color:#5a6a7d}
+.txtsig a{color:#1b6fc4;text-decoration:none}
+/* 底部操作说明 */
+.note{max-width:920px;margin:0 auto;background:#fff;border:1px solid #dfe5ec;border-radius:10px;padding:20px 24px;font-size:13px;color:#43536a;line-height:1.85}
+.note h2{font-size:15px;color:#143a63;margin-bottom:8px}
+.note .warn{background:#fff8e6;border-left:3px solid #e8b84b;padding:9px 13px;border-radius:5px;color:#6b5520;margin:10px 0}
+.note code{background:#f2f5f9;padding:1px 5px;border-radius:3px;font-family:Consolas,monospace;color:#24507a;font-size:12px}
+</style>
+</head>
+<body>
+
+<div class="mail">
+  <div class="hd">
+    <div class="bar"><span class="lab">收件人</span> Team &lt;team@intco.com&gt;</div>
+    <div class="bar"><span class="lab">主题</span> <b>Merry Christmas from INTCO Medical 🎄</b></div>
+  </div>
+  <div class="body">
+    <p>Dear Team,</p>
+    <p>Wishing you and your families a warm and joyful Christmas season. Thank you for all the support and teamwork this year — may the new year bring you health, happiness, and success.</p>
+    <p>Merry Christmas &amp; Happy New Year!<br>Best regards,</p>
+
+    <!-- ============ 签名区：A 绿色 + B 粉色 ============ -->
+    <div class="sig">
+      <div class="sig-label">款式 A · 繁华夜圣诞 <span class="badgeA">GREEN</span></div>
+      <img src="https://nicole-gan.github.io/xmas-tree/merry-christmas-signature.gif" alt="繁华夜圣诞签名动图">
+
+      <div class="sig-label">款式 B · 粉樱光绘 <span class="badgeB">PINK</span></div>
+      <img src="https://nicole-gan.github.io/xmas-tree/merry-christmas-pink.gif" alt="粉樱光绘签名动图">
+
+      <div class="txtsig">
+        <b>Nicole Gan</b> <span class="role">| Account Manager, Europe Department I, Team 2</span><br>
+        <b>INTCO Medical</b><br>
+        <span class="role">Email: nicolegan@intco.com &nbsp;·&nbsp; Web: <a href="https://www.intcomedical.com">www.intcomedical.com</a></span>
+      </div>
+    </div>
+    <!-- ============ 签名区结束 ============ -->
+  </div>
+</div>
+
+<div class="note">
+  <h2>关于这封演示邮件</h2>
+  上面模拟了一封真实邮件的样子，正文下方就是两张签名图嵌进去的效果——现在两款都放进去了，方便你对比选一款正式用。<br>
+  图片用的是线上地址（<code>nicole-gan.github.io/xmas-tree/</code>），所以发给任何人都能正常加载，不会出现红叉。
+  <div class="warn">⚠️ 动图提醒：Foxmail 桌面版和 Outlook 桌面版通常只显示 GIF 的<strong>第一帧</strong>（静态图，同样好看完整）；Gmail 网页版、Apple Mail、手机邮箱能正常播放 6 秒动画。所以对方看到的大概率是静态完成态，这个已经足够体面。</div>
+  想单独看某一款的在线动效：绿色 <code>nicole-gan.github.io/xmas-tree/</code> · 粉色 <code>nicole-gan.github.io/xmas-tree/pink.html</code>
+</div>
+
+</body>
+</html>
