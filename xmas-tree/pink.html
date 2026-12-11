@@ -15,7 +15,7 @@
 /* ============================================================
    粉樱粒子树签名版 · 480×180 · 确定性 6 秒无缝循环
    风格对齐 pink-tree：深紫星空 + 樱粉粒子锯齿树 + 螺旋灯带
-   + 顶部空心爱心 + 光点绕树 + 结尾闪光变礼物盒
+   + 顶部空心爱心 + 光点绕树 + 挂饰 + 从零逐层浮现（无礼物盒）
    ?export=1&frames=N → 导出 PNG(base64) 合成 GIF
    ============================================================ */
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
@@ -24,8 +24,8 @@ const cx=336,groundY=162,treeH=136,Rmax=49;
 
 function rnd(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 const R=rnd(20251225);
-function jag(y){return 1-0.12*Math.abs(Math.sin(y*38))*Math.sin(y*12);}
-function coneR01(y){return (1-y)*jag(y);}
+function jag(y){return 1-0.16*Math.abs(Math.sin(y*38))*Math.sin(y*12);}
+function coneR01(y){return Math.pow(1-y,0.72)*jag(y);}   // 底部更宽，树形更饱满
 
 /* ---- 数据 ---- */
 const pine=[];
@@ -62,35 +62,57 @@ function drawHeart(x,y,size,t,alpha){
   ctx.shadowColor='rgba(255,110,185,.9)';ctx.shadowBlur=s*1.5;ctx.stroke();
   ctx.shadowBlur=0;ctx.restore();
 }
-function drawGift(t){ // 结尾礼物盒
-  const giftK=(t-CYCLE*0.82)/(CYCLE*0.18);
-  if(giftK<0)return;
-  const pop=Math.min(1,giftK*4),fade=giftK>0.8?Math.max(0,1-(giftK-0.8)/0.2):1;
-  ctx.save();ctx.globalAlpha=fade;
-  const bx=cx,by=groundY-8,s=Rmax*0.85*pop;
-  const g=ctx.createLinearGradient(bx-s,0,bx+s,0);
-  g.addColorStop(0,'#ff9ecb');g.addColorStop(.5,'#ff5fa5');g.addColorStop(1,'#c9327c');
-  ctx.fillStyle=g;ctx.shadowColor='rgba(255,90,170,.7)';ctx.shadowBlur=14;
-  ctx.fillRect(bx-s,by-s,s*2,s*1.5);ctx.shadowBlur=0;
-  ctx.fillStyle='rgba(255,235,246,.95)';ctx.fillRect(bx-s*0.13,by-s,s*0.26,s*1.5);
-  ctx.fillRect(bx-s,by-s*0.18,s*2,s*0.28);
-  ctx.fillStyle='#fff0f7';                        // 蝴蝶结
-  ctx.beginPath();ctx.ellipse(bx-s*0.42,by-s*1.14,s*0.38,s*0.24,-0.5,0,TAU);ctx.fill();
-  ctx.beginPath();ctx.ellipse(bx+s*0.42,by-s*1.14,s*0.38,s*0.24,0.5,0,TAU);ctx.fill();
-  ctx.beginPath();ctx.arc(bx,by-s*1.05,s*0.2,0,TAU);ctx.fill();
-  // 横向光芒
-  ctx.strokeStyle=`rgba(255,175,215,${fade*0.55})`;ctx.lineWidth=1.2;
-  const lw=pop*s*2.4;
-  ctx.beginPath();ctx.moveTo(bx-lw,by-s*0.2);ctx.lineTo(bx+s*0.8,by-s*0.2);
-  ctx.moveTo(bx+s*1.2,by+s*0.4);ctx.lineTo(bx+lw,by+s*0.4);ctx.stroke();
-  ctx.restore();
+/* 树的生长进度：0→1 从底部往上长，末尾停留后淡出重来（无缝循环） */
+function growAt(t){
+  if(t<2200)return Math.pow(t/2200,0.85);          // 0~2.2s 逐层浮现
+  if(t>5400)return 1-(t-5400)/600;                 // 末0.6s 淡出
+  return 1;
 }
+/* 挂饰：彩球 / 蝴蝶结 / 小星星，随树一起浮现 */
+const BALL_COLORS=['#ff6fae','#ffd166','#8be9fd','#c9a3ff','#fff0b8','#ff9f6f','#a8f0d0'];
+const ORN_KIND=['ball','bow','star'];
+const ornaments=[];
+for(let i=0;i<46;i++){
+  const y=0.08+R()*0.84,a=R()*TAU;
+  ornaments.push({y,a,kind:ORN_KIND[Math.floor(R()*3)],
+    color:BALL_COLORS[Math.floor(R()*BALL_COLORS.length)],
+    size:2+R()*2.2,ph:R()*TAU});
+}
+function drawOrnaments(t,grow){
+  for(const o of ornaments){
+    if(o.y>grow)continue;                          // 还没长到这一层，不显示
+    const ang=o.a+phaseR(t),x=cx+Math.cos(ang)*coneR01(o.y)*Rmax*1.02;
+    const y=groundY-o.y*treeH;
+    const front=0.5+0.5*Math.max(0,Math.sin(ang));
+    const tw=0.75+0.25*Math.sin(t/CYCLE*TAU*5+o.ph);
+    const al=front*tw*Math.min(1,(grow-o.y)*8);
+    ctx.save();ctx.globalAlpha=al;ctx.shadowColor=o.color;ctx.shadowBlur=4;
+    if(o.kind==='ball'){
+      ctx.fillStyle=o.color;ctx.beginPath();ctx.arc(x,y,o.size,0,TAU);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.arc(x-o.size*0.3,y-o.size*0.3,o.size*0.3,0,TAU);ctx.fill();
+    }else if(o.kind==='bow'){
+      ctx.fillStyle=o.color;
+      ctx.beginPath();ctx.ellipse(x-o.size*0.5,y,o.size*0.55,o.size*0.35,-0.5,0,TAU);ctx.fill();
+      ctx.beginPath();ctx.ellipse(x+o.size*0.5,y,o.size*0.55,o.size*0.35,0.5,0,TAU);ctx.fill();
+      ctx.beginPath();ctx.arc(x,y,o.size*0.32,0,TAU);ctx.fill();
+    }else{
+      ctx.fillStyle=o.color;ctx.beginPath();
+      for(let k=0;k<10;k++){
+        const rr=k%2?o.size*0.42:o.size,aa=-Math.PI/2+k*Math.PI/5;
+        const px=x+Math.cos(aa)*rr,py=y+Math.sin(aa)*rr;k?ctx.lineTo(px,py):ctx.moveTo(px,py);
+      }
+      ctx.closePath();ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+function phaseR(t){return t/CYCLE*TAU*0.5;}
 
 /* ---- 主渲染 ---- */
 function renderAt(t){
   const phase=t/CYCLE*TAU;
-  const giftPhase=t>CYCLE*0.82;
-  const treeAlpha=giftPhase?Math.max(0,1-(t-CYCLE*0.82)/(CYCLE*0.1)):1;
+  const grow=growAt(t);                    // 0→1 从底部往上浮现，末尾淡出
+  const treeAlpha=Math.min(1,grow*3);
   // 深紫星空
   const bg=ctx.createLinearGradient(0,0,0,H);
   bg.addColorStop(0,'#10051e');bg.addColorStop(.6,'#1b0b2e');bg.addColorStop(1,'#2a1038');
@@ -101,8 +123,9 @@ function renderAt(t){
     ctx.fillStyle=s.pink?`rgba(255,175,215,${Math.max(.05,a)})`:`rgba(230,225,255,${Math.max(.05,a)})`;
     ctx.fillRect(s.x,s.y,s.r,s.r);
   }
-  // 地面粉光
-  ctx.save();ctx.translate(cx,groundY);ctx.scale(1,0.3);ctx.translate(-cx,-groundY);
+  // 地面粉光（随树浮现）
+  ctx.save();ctx.globalAlpha=Math.min(1,grow*2);
+  ctx.translate(cx,groundY);ctx.scale(1,0.3);ctx.translate(-cx,-groundY);
   const gg=ctx.createRadialGradient(cx,groundY,0,cx,groundY,Rmax*2.4);
   gg.addColorStop(0,'rgba(255,120,185,.28)');gg.addColorStop(.45,'rgba(210,80,150,.12)');
   gg.addColorStop(1,'rgba(180,60,130,0)');
@@ -113,20 +136,22 @@ function renderAt(t){
   // 粉樱粒子树
   const breath=0.88+0.12*Math.sin(phase*2);
   for(const p of pine){
+    if(p.y>grow)continue;                    // 高于当前生长线，还没浮现
     const ang=p.a+phase*0.5,x=cx+Math.cos(ang)*p.r01*Rmax;
     const y=groundY-p.y*treeH;
     const front=0.55+0.45*Math.sin(ang);
     const tw=0.8+0.2*Math.sin(phase*4+p.tw);
-    const a=Math.min(1,(0.3+front*0.6)*tw*treeAlpha);
+    const a=Math.min(1,(0.3+front*0.6)*tw*treeAlpha)*Math.min(1,(grow-p.y)*10);
     ctx.fillStyle=`hsla(${p.hue},95%,${p.lit}%,${a})`;
     const s=p.size*(0.85+front*0.3);ctx.fillRect(x-s/2,y-s/2,s,s);
   }
   // 螺旋灯带（亮粉 + 辉光）
   for(const b of band){
+    if(b.y>grow)continue;
     const ang=b.a+phase*0.5,x=cx+Math.cos(ang)*b.r01*Rmax,y=groundY-b.y*treeH;
     const front=0.4+0.6*Math.max(0,Math.sin(ang));
     const tw=0.5+0.5*Math.sin(phase*5+b.ph);
-    const al=Math.max(0.06,front*tw*treeAlpha),rr=b.size*(0.85+tw*0.6);
+    const al=Math.max(0.06,front*tw*treeAlpha)*Math.min(1,(grow-b.y)*10),rr=b.size*(0.85+tw*0.6);
     ctx.fillStyle=`hsla(345,100%,76%,${al})`;ctx.fillRect(x-rr/2,y-rr/2,rr,rr);
     if(tw>0.88&&front>0.4){ctx.fillStyle=`hsla(345,100%,85%,${(tw-.88)*1.6*front*treeAlpha})`;
       ctx.beginPath();ctx.arc(x,y,rr*2.5,0,TAU);ctx.fill();}
@@ -135,6 +160,7 @@ function renderAt(t){
   for(const o of orbit){
     const k=(phase*o.sp+o.ph)%1;
     const y01=k*0.92,ang=k*TAU*3+o.ph;
+    if(y01>grow)continue;
     const x=cx+Math.cos(ang)*coneR01(y01)*Rmax*1.06;
     const y=groundY-y01*treeH;
     const al=Math.sin(k*Math.PI)*0.9*treeAlpha;   // 两端淡出
@@ -142,9 +168,11 @@ function renderAt(t){
     ctx.shadowColor=`hsla(${o.hue},100%,70%,${al})`;ctx.shadowBlur=8;
     ctx.beginPath();ctx.arc(x,y,1.8,0,TAU);ctx.fill();ctx.shadowBlur=0;
   }
-  // 顶部空心爱心
-  if(treeAlpha>0.05){
-    const ha=Math.min(1,t/(CYCLE*0.12));
+  // 挂饰（彩球/蝴蝶结/星星）
+  if(grow>0.1)drawOrnaments(t,grow);
+  // 顶部空心爱心（长到顶才浮现）
+  if(grow>0.96){
+    const ha=Math.min(1,(grow-0.96)/0.04);
     drawHeart(cx,groundY-treeH-Rmax*0.14,Rmax*0.2,t,ha*treeAlpha);
   }
   // 飘落花瓣
@@ -152,12 +180,6 @@ function renderAt(t){
     const y=((f.y0+t/CYCLE*f.loops)%1)*H;
     const x=f.x0*W+Math.sin(phase+f.ph)*6;
     ctx.fillStyle=`rgba(255,175,215,${f.a})`;ctx.beginPath();ctx.arc(x,y,f.r,0,TAU);ctx.fill();
-  }
-  // 结尾闪光硬切 + 礼物盒
-  if(t>CYCLE*0.82){
-    const flash=Math.max(0,1-(t-CYCLE*0.82)/(CYCLE*0.06));
-    if(flash>0){ctx.fillStyle=`rgba(255,210,235,${flash*0.8})`;ctx.fillRect(0,0,W,H);}
-    drawGift(t);
   }
   // 左侧金字（与绿色版一致）
   ctx.save();ctx.shadowColor='rgba(255,205,110,.45)';ctx.shadowBlur=8;
