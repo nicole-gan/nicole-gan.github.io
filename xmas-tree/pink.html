@@ -58,6 +58,15 @@ for(let i=0;i<120;i++)stars.push({x:R()*W,y:R()*H*0.92,r:0.3+R()*0.9,ph:R()*TAU,
 const petals=[];
 for(let i=0;i<80;i++)petals.push({x0:R(),y0:R(),r:0.4+R()*0.9,loops:1+Math.floor(R()*2),ph:R()*TAU,a:0.2+R()*0.45});
 
+// 苹果元素：挂在树上的红苹果 + 地面苹果（粉色主题下红苹果是经典点缀）
+const treeApples=[];
+for(let i=0;i<9;i++){
+  const y=0.1+R()*0.6,a=R()*TAU;
+  const r01=coneR01(y)*(0.9+R()*0.16);
+  treeApples.push({a,y,r01,size:2.1+R()*1.0,ph:R()*TAU});
+}
+const groundApples=[{x:300,y:155,r:3.3},{x:311,y:158,r:2.8},{x:289,y:157,r:2.5}];
+
 /* ---- 组件 ---- */
 function drawHeart(x,y,size,t,alpha){
   ctx.save();ctx.translate(x,y);ctx.globalAlpha=alpha;
@@ -129,6 +138,115 @@ function drawLogo(lx,ly,t){
   ctx.restore();
 }
 
+function drawApple(x,y,size,t,ph){
+  const r=size*(0.94+0.06*Math.sin(t/CYCLE*TAU*2+ph));
+  ctx.save();
+  const g=ctx.createRadialGradient(x-r*0.3,y-r*0.4,0,x,y,r);
+  g.addColorStop(0,'#ff9d8a');g.addColorStop(.45,'#e83838');g.addColorStop(1,'#9c1414');
+  ctx.fillStyle=g;ctx.shadowColor='rgba(255,70,50,.55)';ctx.shadowBlur=r*0.9;
+  ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle='rgba(255,255,255,.8)';
+  ctx.beginPath();ctx.ellipse(x-r*0.32,y-r*0.38,r*0.16,r*0.26,-0.5,0,TAU);ctx.fill();
+  ctx.strokeStyle='#6b4a2a';ctx.lineWidth=0.8;
+  ctx.beginPath();ctx.moveTo(x,y-r);ctx.lineTo(x+0.6,y-r-2.2);ctx.stroke();
+  ctx.fillStyle='#63c05a';
+  ctx.beginPath();ctx.ellipse(x+2,y-r-1.8,1.9,0.9,0.4,0,TAU);ctx.fill();
+  ctx.restore();
+}
+function drawSanta(x,y,t){ // x,y 为队伍中心；精细版：2匹驯鹿 + 缰绳 + 雪橇 + 圣诞老人
+  ctx.save();ctx.translate(x,y);ctx.scale(1.22,1.22);   // 整体放大，细节在签名尺寸下更清晰
+  const gallop=Math.sin(t*0.013);            // 奔跑腿摆动
+  const gallop2=Math.sin(t*0.013+1.5);
+  // ---- 缰绳（两条，从雪橇手到驯鹿鞍具）----
+  ctx.strokeStyle='rgba(255,214,130,.8)';ctx.lineWidth=0.9;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(-2,-3);ctx.quadraticCurveTo(-18,-8,-40,-4);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-2,-1);ctx.quadraticCurveTo(-18,-5,-40,-1);ctx.stroke();
+  // ---- 两只驯鹿（精细：身体+头+鹿角+腿+铃铛+红鼻）----
+  for(const [idx,dx] of [[0,-40],[1,-26]]){
+    const g=idx?gallop:gallop2;
+    ctx.save();ctx.translate(dx,0);
+    // 身体（椭圆 + 渐变）
+    const bodyG=ctx.createLinearGradient(0,-3,0,3);
+    bodyG.addColorStop(0,'#a4714c');bodyG.addColorStop(1,'#6d421f');
+    ctx.fillStyle=bodyG;
+    ctx.beginPath();ctx.ellipse(0,0,6.2,3.1,-0.12,0,TAU);ctx.fill();
+    // 尾巴
+    ctx.fillStyle='#a4714c';ctx.beginPath();ctx.moveTo(5.6,-1.2);ctx.lineTo(8.4,-2.4);ctx.lineTo(7.6,1.4);ctx.closePath();ctx.fill();
+    // 奔跑的腿（4条，前后摆动）
+    ctx.strokeStyle='#7a4c2e';ctx.lineWidth=1.15;
+    ctx.beginPath();
+    ctx.moveTo(-3,2);ctx.lineTo(-5-g*2.2,5.2);ctx.lineTo(-4.5-g*3.4,7.6);   // 前左
+    ctx.moveTo(2.8,2);ctx.lineTo(4+g*1.8,5);ctx.lineTo(3+g*3,7.4);            // 后左
+    ctx.stroke();
+    ctx.strokeStyle='#956039';
+    ctx.beginPath();
+    ctx.moveTo(-2.2,2);ctx.lineTo(-1+g*2,5.2);ctx.lineTo(-0.5+g*3,7.5);      // 前右
+    ctx.moveTo(3.6,2);ctx.lineTo(5.4-g*2,5.2);ctx.lineTo(6.2-g*3,7.5);       // 后右
+    ctx.stroke();
+    // 脖子 + 头（朝左前方）
+    ctx.fillStyle='#9a6640';
+    ctx.beginPath();ctx.moveTo(-4.5,-1.6);ctx.lineTo(-8,-5);ctx.lineTo(-6,-7.2);ctx.lineTo(-2.5,-3);ctx.fill();
+    ctx.beginPath();ctx.ellipse(-9,-5.6,3.4,2.3,-0.35,0,TAU);ctx.fill();
+    // 口鼻
+    ctx.fillStyle='#7a4a2c';ctx.beginPath();ctx.ellipse(-11.6,-5,2,1.4,0,0,TAU);ctx.fill();
+    // 鹿角（分叉）
+    ctx.strokeStyle='#d2a06a';ctx.lineWidth=0.95;ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(-8.5,-7);ctx.lineTo(-9.5,-11.5);ctx.lineTo(-11.5,-14.5);
+    ctx.moveTo(-9.5,-11.5);ctx.lineTo(-6.5,-13.5);ctx.lineTo(-5.5,-16);
+    ctx.moveTo(-11,-9.5);ctx.lineTo(-13,-12.5);ctx.lineTo(-14.5,-14);
+    ctx.moveTo(-6.8,-6.5);ctx.lineTo(-5.5,-10);ctx.lineTo(-4,-12);
+    ctx.stroke();
+    // 耳朵
+    ctx.fillStyle='#7d5236';ctx.beginPath();ctx.ellipse(-7.5,-7.6,1.9,1,-0.5,0,TAU);ctx.fill();
+    // 红鼻子（发光）
+    ctx.fillStyle='#ff3b30';ctx.shadowColor='#ff3b30';ctx.shadowBlur=7;
+    ctx.beginPath();ctx.arc(-12.8,-4.8,1.6,0,TAU);ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(255,255,255,.75)';ctx.beginPath();ctx.arc(-13.2,-5.3,0.5,0,TAU);ctx.fill();
+    // 鞍具（红色马具 + 金铃铛）
+    ctx.strokeStyle='#b83232';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(-1,-3.2);ctx.lineTo(2,3);ctx.stroke();
+    const bell=0.55+0.45*Math.sin(t*0.02+(x<200?1:0));
+    ctx.fillStyle=`rgba(255,212,90,${bell})`;ctx.shadowColor='#ffd25a';ctx.shadowBlur=5;
+    ctx.beginPath();ctx.arc(2,4,1.3,0,TAU);ctx.fill();ctx.shadowBlur=0;
+    ctx.restore();   // ← 关键：每只鹿画完恢复坐标系，否则 translate 累积
+  }
+  // ---- 雪橇（曲线船身 + 滑木 + 扶手 + 礼物袋）----
+  ctx.fillStyle='rgba(0,0,0,.18)';             // 雪橇投影
+  ctx.beginPath();ctx.ellipse(6,11,18,2.4,0,0,TAU);ctx.fill();
+  ctx.fillStyle='#d23b3b';ctx.strokeStyle='#f0c060';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(-8,2);ctx.lineTo(18,2);
+  ctx.quadraticCurveTo(23,3,21,9);ctx.lineTo(-10,9);
+  ctx.quadraticCurveTo(-13,8,-8,2);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.strokeStyle='#ffe09a';ctx.lineWidth=1.1;  // 滑木
+  ctx.beginPath();ctx.moveTo(-11,11);ctx.quadraticCurveTo(-13,12,-9,12);
+  ctx.lineTo(22,12);ctx.quadraticCurveTo(26,11,23,8);ctx.stroke();
+  ctx.strokeStyle='#f5d483';ctx.lineWidth=1.6;  // 扶手
+  ctx.beginPath();ctx.moveTo(-7,1);ctx.quadraticCurveTo(-4,-6,4,-5);ctx.stroke();
+  ctx.fillStyle='#8f6b3a';                       // 礼物袋
+  ctx.beginPath();ctx.ellipse(8,-1,5.5,4.6,-0.15,0,TAU);ctx.fill();
+  ctx.fillStyle='#e8c86a';ctx.beginPath();ctx.arc(6,-4,1.2,0,TAU);ctx.fill();
+  ctx.fillStyle='#b83232';                       // 红礼物盒 + 金带
+  ctx.fillRect(-3,-2,5,4);ctx.fillStyle='#ffd874';ctx.fillRect(-0.8,-2,1,4);
+  ctx.beginPath();ctx.arc(-0.3,-2.4,1.1,0,TAU);ctx.fill();
+  // ---- 圣诞老人（坐在雪橇里）----
+  ctx.fillStyle='#c93030';ctx.beginPath();ctx.ellipse(-2,-2,5,5,-0.1,0,TAU);ctx.fill(); // 红衣
+  ctx.fillStyle='#fff';ctx.fillRect(-6.4,-0.6,2.4,3.6);ctx.fillRect(1.2,-0.6,2.4,3.6);   // 白袖口
+  ctx.fillStyle='#f3c9a6';ctx.beginPath();ctx.arc(-1.5,-8,3,0,TAU);ctx.fill();            // 脸
+  ctx.fillStyle='#fff';                                                                    // 白胡子（多层）
+  ctx.beginPath();ctx.ellipse(-1.5,-5.6,2.8,2,0,0,TAU);ctx.fill();
+  ctx.beginPath();ctx.arc(-3.4,-7,1.4,0,TAU);ctx.fill();ctx.beginPath();ctx.arc(0.4,-7,1.4,0,TAU);ctx.fill();
+  ctx.fillStyle='#2b2b2b';ctx.beginPath();ctx.arc(-2.4,-8.6,0.45,0,TAU);ctx.fill();       // 眼
+  ctx.beginPath();ctx.arc(-0.6,-8.6,0.45,0,TAU);ctx.fill();
+  ctx.fillStyle='#c93030';ctx.beginPath();ctx.moveTo(-5,-10.4);ctx.lineTo(2,-10.4);ctx.lineTo(-1.5,-15);ctx.fill(); // 红帽
+  ctx.fillStyle='#fff';ctx.fillRect(-5.2,-10.8,7.2,1.5);
+  ctx.beginPath();ctx.arc(-1.5,-15,1.2,0,TAU);ctx.fill();                                  // 帽球
+  ctx.strokeStyle='#c93030';ctx.lineWidth=2;ctx.lineCap='round';                           // 手臂拉缰绳
+  ctx.beginPath();ctx.moveTo(-4,-3);ctx.lineTo(-7,-5);ctx.stroke();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-7,-5,1.1,0,TAU);ctx.fill();
+  ctx.restore();
+}
+
 /* ---- 主渲染 ---- */
 function renderAt(t){
   const phase=t/CYCLE*TAU;
@@ -191,6 +309,12 @@ function renderAt(t){
   }
   // 挂饰（彩球/蝴蝶结/星星）
   if(grow>0.1)drawOrnaments(t,grow);
+  // 树上红苹果（随树逐层浮现，转到背面藏起）
+  for(const a of treeApples){
+    if(a.y>grow)continue;
+    const ang=a.a+phase*0.5,x=cx+Math.cos(ang)*a.r01*Rmax,y=groundY-a.y*treeH;
+    if(Math.sin(ang)>-0.25)drawApple(x,y,a.size,t,a.ph);
+  }
   // 顶部空心爱心（长到顶才浮现）
   if(grow>0.96){
     const ha=Math.min(1,(grow-0.96)/0.04);
@@ -201,6 +325,20 @@ function renderAt(t){
     const y=((f.y0+t/CYCLE*f.loops)%1)*H;
     const x=f.x0*W+Math.sin(phase+f.ph)*6;
     ctx.fillStyle=`rgba(255,175,215,${f.a})`;ctx.beginPath();ctx.arc(x,y,f.r,0,TAU);ctx.fill();
+  }
+  // 地面红苹果（随树浮现）
+  if(grow>0.3){ctx.globalAlpha=Math.min(1,(grow-0.3)*4);
+    for(const a of groundApples)drawApple(a.x,a.y,a.r,t,a.x);ctx.globalAlpha=1;}
+  // 圣诞老人雪橇队伍（天空从右飞过，避开左侧文字区）
+  if(t>=500&&t<=5100){
+    const k=(t-500)/4600;
+    const sx=450-k*300,sy=18+Math.sin(k*TAU*3)*2.5;   // 终点150，sy在顶部不压y=62文字
+    for(let i=0;i<9;i++){                              // 金色星尘尾迹
+      const px=sx+8+i*6,py=sy+Math.sin(k*TAU*3+i*0.4)*3;
+      ctx.fillStyle=`rgba(255,190,150,${(0.55-i*0.055)*(0.6+0.4*Math.sin(phase*4+i))})`;
+      ctx.beginPath();ctx.arc(px,py,1.1-i*0.08,0,TAU);ctx.fill();
+    }
+    drawSanta(sx,sy,t);
   }
   // 左上角 INTCO 太阳花 logo（常显）
   drawLogo(32,30,t);
