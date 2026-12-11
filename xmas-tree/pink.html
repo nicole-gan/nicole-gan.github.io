@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Pink Christmas - INTCO Medical</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:480px;height:180px;overflow:hidden;background:#140820}
+  canvas{display:block;width:480px;height:180px}
+</style>
+</head>
+<body>
+<canvas id="cv" width="480" height="180"></canvas>
+<script>
+/* ============================================================
+   粉樱粒子树签名版 · 480×180 · 确定性 6 秒无缝循环
+   风格对齐 pink-tree：深紫星空 + 樱粉粒子锯齿树 + 螺旋灯带
+   + 顶部空心爱心 + 光点绕树 + 结尾闪光变礼物盒
+   ?export=1&frames=N → 导出 PNG(base64) 合成 GIF
+   ============================================================ */
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=480,H=180,CYCLE=6000,TAU=Math.PI*2;
+const cx=336,groundY=162,treeH=136,Rmax=49;
+
+function rnd(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+const R=rnd(20251225);
+function jag(y){return 1-0.12*Math.abs(Math.sin(y*38))*Math.sin(y*12);}
+function coneR01(y){return (1-y)*jag(y);}
+
+/* ---- 数据 ---- */
+const pine=[];
+for(let i=0;i<15000;i++){
+  const y=Math.pow(R(),0.85),r01=coneR01(y)*(0.93+0.07*R());
+  pine.push({a:R()*TAU,y,r01,size:0.4+R()*0.8,tw:R()*TAU,
+    hue:332+R()*16,lit:66+R()*12});
+}
+const band=[];
+for(let i=0;i<1500;i++){
+  const t=i/1500,y=t*0.985;
+  band.push({a:t*3.6*TAU,y,r01:coneR01(y)*1.03,ph:R()*TAU,size:0.6+R()*1.0});
+}
+// 绕树攀升的光点
+const orbit=[];
+for(let k=0;k<3;k++)orbit.push({ph:k/3*TAU,sp:0.9+k*0.12,hue:[350,320,40][k]});
+// 星尘
+const stars=[];
+for(let i=0;i<120;i++)stars.push({x:R()*W,y:R()*H*0.92,r:0.3+R()*0.9,ph:R()*TAU,sp:1+Math.floor(R()*3),pink:R()<0.45});
+// 飘落花瓣/星点
+const petals=[];
+for(let i=0;i<80;i++)petals.push({x0:R(),y0:R(),r:0.4+R()*0.9,loops:1+Math.floor(R()*2),ph:R()*TAU,a:0.2+R()*0.45});
+
+/* ---- 组件 ---- */
+function drawHeart(x,y,size,t,alpha){
+  ctx.save();ctx.translate(x,y);ctx.globalAlpha=alpha;
+  const s=size*(0.94+0.06*Math.sin(t/CYCLE*TAU*3));
+  ctx.beginPath();
+  ctx.moveTo(0,s*0.32);
+  ctx.bezierCurveTo(-s*1.25,-s*0.55,-s*0.62,-s*1.15,0,-s*0.45);
+  ctx.bezierCurveTo(s*0.62,-s*1.15,s*1.25,-s*0.55,0,s*0.32);
+  ctx.closePath();
+  ctx.strokeStyle='#ff8ec4';ctx.lineWidth=Math.max(1.4,s*0.2);
+  ctx.shadowColor='rgba(255,110,185,.9)';ctx.shadowBlur=s*1.5;ctx.stroke();
+  ctx.shadowBlur=0;ctx.restore();
+}
+function drawGift(t){ // 结尾礼物盒
+  const giftK=(t-CYCLE*0.82)/(CYCLE*0.18);
+  if(giftK<0)return;
+  const pop=Math.min(1,giftK*4),fade=giftK>0.8?Math.max(0,1-(giftK-0.8)/0.2):1;
+  ctx.save();ctx.globalAlpha=fade;
+  const bx=cx,by=groundY-8,s=Rmax*0.85*pop;
+  const g=ctx.createLinearGradient(bx-s,0,bx+s,0);
+  g.addColorStop(0,'#ff9ecb');g.addColorStop(.5,'#ff5fa5');g.addColorStop(1,'#c9327c');
+  ctx.fillStyle=g;ctx.shadowColor='rgba(255,90,170,.7)';ctx.shadowBlur=14;
+  ctx.fillRect(bx-s,by-s,s*2,s*1.5);ctx.shadowBlur=0;
+  ctx.fillStyle='rgba(255,235,246,.95)';ctx.fillRect(bx-s*0.13,by-s,s*0.26,s*1.5);
+  ctx.fillRect(bx-s,by-s*0.18,s*2,s*0.28);
+  ctx.fillStyle='#fff0f7';                        // 蝴蝶结
+  ctx.beginPath();ctx.ellipse(bx-s*0.42,by-s*1.14,s*0.38,s*0.24,-0.5,0,TAU);ctx.fill();
+  ctx.beginPath();ctx.ellipse(bx+s*0.42,by-s*1.14,s*0.38,s*0.24,0.5,0,TAU);ctx.fill();
+  ctx.beginPath();ctx.arc(bx,by-s*1.05,s*0.2,0,TAU);ctx.fill();
+  // 横向光芒
+  ctx.strokeStyle=`rgba(255,175,215,${fade*0.55})`;ctx.lineWidth=1.2;
+  const lw=pop*s*2.4;
+  ctx.beginPath();ctx.moveTo(bx-lw,by-s*0.2);ctx.lineTo(bx+s*0.8,by-s*0.2);
+  ctx.moveTo(bx+s*1.2,by+s*0.4);ctx.lineTo(bx+lw,by+s*0.4);ctx.stroke();
+  ctx.restore();
+}
+
+/* ---- 主渲染 ---- */
+function renderAt(t){
+  const phase=t/CYCLE*TAU;
+  const giftPhase=t>CYCLE*0.82;
+  const treeAlpha=giftPhase?Math.max(0,1-(t-CYCLE*0.82)/(CYCLE*0.1)):1;
+  // 深紫星空
+  const bg=ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0,'#10051e');bg.addColorStop(.6,'#1b0b2e');bg.addColorStop(1,'#2a1038');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  // 星
+  for(const s of stars){
+    const a=.3+.5*Math.sin(phase*s.sp+s.ph);
+    ctx.fillStyle=s.pink?`rgba(255,175,215,${Math.max(.05,a)})`:`rgba(230,225,255,${Math.max(.05,a)})`;
+    ctx.fillRect(s.x,s.y,s.r,s.r);
+  }
+  // 地面粉光
+  ctx.save();ctx.translate(cx,groundY);ctx.scale(1,0.3);ctx.translate(-cx,-groundY);
+  const gg=ctx.createRadialGradient(cx,groundY,0,cx,groundY,Rmax*2.4);
+  gg.addColorStop(0,'rgba(255,120,185,.28)');gg.addColorStop(.45,'rgba(210,80,150,.12)');
+  gg.addColorStop(1,'rgba(180,60,130,0)');
+  ctx.fillStyle=gg;ctx.beginPath();ctx.arc(cx,groundY,Rmax*2.4,0,TAU);ctx.fill();ctx.restore();
+  // 树干
+  if(treeAlpha>0){ctx.globalAlpha=treeAlpha;ctx.fillStyle='#5a3a52';
+    ctx.fillRect(cx-Rmax*0.035,groundY-treeH*0.04,Rmax*0.07,treeH*0.06);ctx.globalAlpha=1;}
+  // 粉樱粒子树
+  const breath=0.88+0.12*Math.sin(phase*2);
+  for(const p of pine){
+    const ang=p.a+phase*0.5,x=cx+Math.cos(ang)*p.r01*Rmax;
+    const y=groundY-p.y*treeH;
+    const front=0.55+0.45*Math.sin(ang);
+    const tw=0.8+0.2*Math.sin(phase*4+p.tw);
+    const a=Math.min(1,(0.3+front*0.6)*tw*treeAlpha);
+    ctx.fillStyle=`hsla(${p.hue},95%,${p.lit}%,${a})`;
+    const s=p.size*(0.85+front*0.3);ctx.fillRect(x-s/2,y-s/2,s,s);
+  }
+  // 螺旋灯带（亮粉 + 辉光）
+  for(const b of band){
+    const ang=b.a+phase*0.5,x=cx+Math.cos(ang)*b.r01*Rmax,y=groundY-b.y*treeH;
+    const front=0.4+0.6*Math.max(0,Math.sin(ang));
+    const tw=0.5+0.5*Math.sin(phase*5+b.ph);
+    const al=Math.max(0.06,front*tw*treeAlpha),rr=b.size*(0.85+tw*0.6);
+    ctx.fillStyle=`hsla(345,100%,76%,${al})`;ctx.fillRect(x-rr/2,y-rr/2,rr,rr);
+    if(tw>0.88&&front>0.4){ctx.fillStyle=`hsla(345,100%,85%,${(tw-.88)*1.6*front*treeAlpha})`;
+      ctx.beginPath();ctx.arc(x,y,rr*2.5,0,TAU);ctx.fill();}
+  }
+  // 光点绕树螺旋攀升
+  for(const o of orbit){
+    const k=(phase*o.sp+o.ph)%1;
+    const y01=k*0.92,ang=k*TAU*3+o.ph;
+    const x=cx+Math.cos(ang)*coneR01(y01)*Rmax*1.06;
+    const y=groundY-y01*treeH;
+    const al=Math.sin(k*Math.PI)*0.9*treeAlpha;   // 两端淡出
+    ctx.fillStyle=`hsla(${o.hue},100%,88%,${al})`;
+    ctx.shadowColor=`hsla(${o.hue},100%,70%,${al})`;ctx.shadowBlur=8;
+    ctx.beginPath();ctx.arc(x,y,1.8,0,TAU);ctx.fill();ctx.shadowBlur=0;
+  }
+  // 顶部空心爱心
+  if(treeAlpha>0.05){
+    const ha=Math.min(1,t/(CYCLE*0.12));
+    drawHeart(cx,groundY-treeH-Rmax*0.14,Rmax*0.2,t,ha*treeAlpha);
+  }
+  // 飘落花瓣
+  for(const f of petals){
+    const y=((f.y0+t/CYCLE*f.loops)%1)*H;
+    const x=f.x0*W+Math.sin(phase+f.ph)*6;
+    ctx.fillStyle=`rgba(255,175,215,${f.a})`;ctx.beginPath();ctx.arc(x,y,f.r,0,TAU);ctx.fill();
+  }
+  // 结尾闪光硬切 + 礼物盒
+  if(t>CYCLE*0.82){
+    const flash=Math.max(0,1-(t-CYCLE*0.82)/(CYCLE*0.06));
+    if(flash>0){ctx.fillStyle=`rgba(255,210,235,${flash*0.8})`;ctx.fillRect(0,0,W,H);}
+    drawGift(t);
+  }
+  // 左侧金字（与绿色版一致）
+  ctx.save();ctx.shadowColor='rgba(255,205,110,.45)';ctx.shadowBlur=8;
+  ctx.fillStyle='#ffe6a8';ctx.font='italic 600 25px "Palatino Linotype",Georgia,"Times New Roman",serif';
+  ctx.textBaseline='middle';ctx.fillText('Merry Christmas',20,62);
+  ctx.font='italic 500 14px "Palatino Linotype",Georgia,serif';ctx.fillStyle='#f3d79b';
+  ctx.fillText('INTCO Medical',22,90);ctx.shadowBlur=0;
+  const lg=ctx.createLinearGradient(20,0,188,0);
+  lg.addColorStop(0,'rgba(255,220,150,.75)');lg.addColorStop(1,'rgba(255,220,150,0)');
+  ctx.fillStyle=lg;ctx.fillRect(20,79,168,1);ctx.restore();
+}
+
+/* ---- 导出 / 播放 ---- */
+const Q=new URLSearchParams(location.search);
+if(Q.get('export')==='1'){
+  const N=parseInt(Q.get('frames')||'60',10),out=[];
+  for(let i=0;i<N;i++){renderAt(i*CYCLE/N);out.push(cv.toDataURL('image/png').split(',')[1]);}
+  const d=document.createElement('div');d.id='out';d.textContent=out.join('|');
+  document.body.appendChild(d);
+}else{
+  let start=0;
+  function loop(ts){if(!start)start=ts;renderAt((ts-start)%CYCLE);requestAnimationFrame(loop);}
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
