@@ -115,6 +115,32 @@ function drawOrnaments(t,grow){
 }
 function phaseR(t){return t/CYCLE*TAU*0.5;}
 
+/* 左上角 INTCO 太阳花 logo：中心圆点 + 上方扇形 7 片花瓣，樱粉→香槟金渐变契合贺卡主题 */
+function drawLogo(lx,ly,t){
+  ctx.save();ctx.translate(lx,ly);
+  const glow=0.5+0.5*Math.sin(t/CYCLE*TAU);
+  const N=7;
+  for(let i=0;i<N;i++){
+    const a=-Math.PI+(i+0.5)*(Math.PI/N);          // -180°→0° 扇形朝上
+    const spread=Math.abs(a+Math.PI/2)/(Math.PI/2);// 0=正中 1=两侧
+    const len=27*(1-0.28*spread),wid=4.4*(1-0.15*spread);
+    const c=Math.cos(a),s=Math.sin(a),nx=-s,ny=c;
+    const ix=c*2.5,iy=s*2.5,ex=c*len,ey=s*len;
+    const mx=(ix+ex)/2,my=(iy+ey)/2;
+    const g=ctx.createLinearGradient(ix,iy,ex,ey);
+    g.addColorStop(0,'#ffe2b4');g.addColorStop(1,'#ff8ec4');
+    ctx.fillStyle=g;
+    ctx.shadowColor='rgba(255,150,205,.8)';ctx.shadowBlur=5+glow*3;
+    ctx.beginPath();ctx.moveTo(ix,iy);
+    ctx.quadraticCurveTo(mx+nx*wid,my+ny*wid,ex,ey);   // 一侧圆弧到尖端
+    ctx.quadraticCurveTo(mx-nx*wid,my-ny*wid,ix,iy);   // 另一侧回到根部
+    ctx.closePath();ctx.fill();
+  }
+  ctx.shadowColor='rgba(255,210,150,.9)';ctx.shadowBlur=7;
+  ctx.fillStyle='#fff0c4';ctx.beginPath();ctx.arc(0,0,3,0,TAU);ctx.fill();
+  ctx.restore();
+}
+
 /* ---- 主渲染 ---- */
 function renderAt(t){
   const phase=t/CYCLE*TAU;
@@ -188,6 +214,9 @@ function renderAt(t){
     const x=f.x0*W+Math.sin(phase+f.ph)*6;
     ctx.fillStyle=`rgba(255,175,215,${f.a})`;ctx.beginPath();ctx.arc(x,y,f.r,0,TAU);ctx.fill();
   }
+  // 左上角 INTCO 太阳花 logo（常显）
+  drawLogo(32,30,t);
+
   // 左侧金字（与绿色版一致）
   ctx.save();ctx.shadowColor='rgba(255,205,110,.45)';ctx.shadowBlur=8;
   ctx.fillStyle='#ffe6a8';ctx.font='italic 600 25px "Palatino Linotype",Georgia,"Times New Roman",serif';
