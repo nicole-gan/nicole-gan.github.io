@@ -20,7 +20,7 @@
    ============================================================ */
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const W=480,H=180,CYCLE=6000,TAU=Math.PI*2;
-const cx=336,groundY=158,treeH=126,Rmax=45;
+const cx=336,groundY=162,treeH=136,Rmax=49;   // 树再大一点：高度126→136，半径45→49
 
 function rnd(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 const R=rnd(20251225);
@@ -28,24 +28,24 @@ function coneR(y){return Rmax*Math.pow(1-y,0.86)*(0.97+0.03*Math.sin(y*37));}
 
 /* ---- 数据一次性生成（确定性） ---- */
 const pine=[];
-for(let i=0;i<12000;i++){
+for(let i=0;i<15000;i++){
   const L=Math.floor(Math.pow(R(),0.78)*10),y=(L+R()*0.94)/10;
   const base=coneR(y),a=R()*TAU,branch=12+Math.floor(y*5);
   const saw=Math.pow(Math.abs(Math.sin(a*branch/2)),0.55);
   const r=base*(0.46+0.54*saw)*(0.9+0.2*R());
   pine.push({a,y,r,dy:(1-saw)*base*0.1*R()+(R()-0.5)*treeH/10*0.3,
-    size:0.4+R()*0.7,hue:140+R()*30,lit:26+R()*22,tw:R()*TAU});
+    size:0.4+R()*0.7,hue:132+R()*30,lit:30+R()*24,tw:R()*TAU});
 }
 const bulbs=[];
 for(let i=0;i<800;i++){
   const t=i/800,y=t*0.985,a=t*4.2*TAU,r=coneR(y)*1.015,w=R();
-  bulbs.push({a,y,r,hue:w<0.7?48:(w<0.87?190:(w<0.94?350:0)),
+  bulbs.push({a,y,r,hue:w<0.6?48:(w<0.76?190:(w<0.88?350:(w<0.97?140:0))),
     size:0.6+R()*0.9,ph:R()*TAU,cyc:3+Math.floor(R()*4)});
 }
 // 树身彩球装饰（繁华感）
 const baubles=[];
-const B_COLORS=['#ff5a7a','#ffd45e','#7fe3ff','#c9a3ff','#ff9a5a','#fff0b8'];
-for(let i=0;i<68;i++){
+const B_COLORS=['#ff5a7a','#ffd45e','#7fe3ff','#c9a3ff','#ff9a5a','#fff0b8','#5fd97a','#a4f06a','#2fbf6a'];
+for(let i=0;i<82;i++){
   const y=0.06+R()*0.9,a=R()*TAU,r=coneR(y)*(0.9+R()*0.18);
   baubles.push({a,y,r,color:B_COLORS[Math.floor(R()*B_COLORS.length)],
     size:1.3+R()*1.7,ph:R()*TAU});
